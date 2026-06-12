@@ -1,0 +1,1260 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="Live customer support performance dashboard connected to Google Sheets.">
+  <title>Customer Success Performance Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3f6fb;
+      --surface: rgba(255,255,255,.92);
+      --surface-solid: #fff;
+      --surface-2: #f8fafc;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --line-strong: #cbd5e1;
+      --primary: #2563eb;
+      --primary-2: #1e40af;
+      --accent: #0ea5e9;
+      --success: #16a34a;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --purple: #7c3aed;
+      --shadow: 0 18px 50px rgba(15,23,42,.08);
+      --shadow-sm: 0 8px 24px rgba(15,23,42,.07);
+      --radius: 18px;
+      --chart-grid: rgba(148,163,184,.22);
+    }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #07101f;
+      --surface: rgba(15,23,42,.88);
+      --surface-solid: #0f172a;
+      --surface-2: #111c30;
+      --ink: #e5edf8;
+      --muted: #94a3b8;
+      --line: #24324a;
+      --line-strong: #334155;
+      --shadow: 0 20px 60px rgba(0,0,0,.32);
+      --shadow-sm: 0 10px 28px rgba(0,0,0,.24);
+      --chart-grid: rgba(148,163,184,.15);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      background:
+        radial-gradient(circle at 8% -10%, rgba(37,99,235,.13), transparent 32rem),
+        radial-gradient(circle at 96% 4%, rgba(14,165,233,.10), transparent 28rem),
+        var(--bg);
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    button, input, select { font: inherit; }
+    button { color: inherit; }
+    a { color: var(--primary); }
+    .dashboard { min-height: 100vh; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      border-bottom: 1px solid rgba(148,163,184,.2);
+      background: color-mix(in srgb, var(--surface-solid) 85%, transparent);
+      backdrop-filter: blur(18px);
+    }
+    .topbar-inner {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: grid;
+      grid-template-columns: minmax(300px,1fr) auto;
+      align-items: center;
+      gap: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+    .logo {
+      width: 42px; height: 42px; flex: 0 0 auto; border-radius: 13px;
+      display: grid; place-items: center; color: #fff; font-weight: 800; letter-spacing: -.04em;
+      background: linear-gradient(135deg,var(--primary),var(--accent));
+      box-shadow: 0 10px 24px rgba(37,99,235,.28);
+    }
+    .brand-copy { min-width: 0; }
+    .eyebrow {
+      color: var(--primary); font-size: 11px; font-weight: 800; letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 1px 0 0; font-size: clamp(17px,2vw,23px); line-height: 1.2; letter-spacing: -.03em; }
+    .header-tools { display: flex; align-items: center; justify-content: flex-end; gap: 9px; flex-wrap: wrap; }
+    .control, .icon-button, .button {
+      min-height: 40px; border: 1px solid var(--line); border-radius: 12px;
+      background: var(--surface-solid); box-shadow: 0 1px 1px rgba(15,23,42,.03);
+    }
+    .control { display: flex; align-items: center; gap: 8px; padding: 0 11px; color: var(--muted); }
+    .control select, .control input {
+      border: 0; outline: 0; color: var(--ink); background: transparent; min-width: 0;
+    }
+    .control select { font-weight: 700; cursor: pointer; }
+    .search-control { width: min(290px,28vw); }
+    .search-control input { width: 100%; }
+    .icon-button, .button {
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 0 12px; font-weight: 700; transition: .18s ease;
+    }
+    .icon-button { width: 40px; padding: 0; }
+    .button:hover, .icon-button:hover { transform: translateY(-1px); border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
+    .button.primary { border-color: transparent; color: #fff; background: linear-gradient(135deg,var(--primary),var(--primary-2)); }
+    .button.subtle { background: var(--surface-2); }
+    svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+    .status-strip {
+      max-width: 1600px; margin: 0 auto; padding: 8px 24px 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px;
+    }
+    .status-left, .status-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 4px rgba(217,119,6,.12); }
+    .live-dot.live { background: var(--success); box-shadow: 0 0 0 4px rgba(22,163,74,.12); }
+    .live-dot.error { background: var(--danger); box-shadow: 0 0 0 4px rgba(220,38,38,.12); }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 3px 9px;
+      border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-weight: 700; color: var(--muted);
+    }
+    .nav-wrap { max-width: 1600px; margin: 0 auto; padding: 12px 24px 0; }
+    .nav {
+      display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line);
+      background: var(--surface); border-radius: 13px; box-shadow: var(--shadow-sm);
+    }
+    .nav button {
+      border: 0; background: transparent; color: var(--muted); border-radius: 9px;
+      padding: 8px 14px; font-weight: 800; cursor: pointer;
+    }
+    .nav button.active { color: #fff; background: var(--ink); }
+    main { max-width: 1600px; margin: 0 auto; padding: 22px 24px 56px; }
+    .view { display: none; animation: enter .24s ease; }
+    .view.active { display: block; }
+    @keyframes enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+    .hero {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 16px;
+    }
+    .hero h2, .section-heading h2 { margin: 0; font-size: clamp(20px,2.4vw,30px); line-height: 1.14; letter-spacing: -.04em; }
+    .hero p, .section-heading p { max-width: 760px; margin: 7px 0 0; color: var(--muted); }
+    .segmented {
+      display: inline-flex; align-items: center; gap: 3px; padding: 4px; border: 1px solid var(--line);
+      border-radius: 12px; background: var(--surface-solid);
+    }
+    .segmented button { border: 0; border-radius: 8px; padding: 7px 12px; background: transparent; color: var(--muted); font-weight: 800; cursor: pointer; }
+    .segmented button.active { color: #fff; background: var(--primary); }
+    .kpi-grid { display: grid; grid-template-columns: repeat(8,minmax(145px,1fr)); gap: 12px; margin-bottom: 18px; }
+    .card {
+      border: 1px solid color-mix(in srgb,var(--line) 88%, transparent);
+      background: var(--surface); backdrop-filter: blur(12px); border-radius: var(--radius); box-shadow: var(--shadow-sm);
+    }
+    .kpi {
+      position: relative; min-height: 145px; padding: 16px; overflow: hidden; cursor: pointer;
+      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+    .kpi:hover { transform: translateY(-3px); border-color: color-mix(in srgb,var(--primary) 35%,var(--line)); box-shadow: var(--shadow); }
+    .kpi:after {
+      content: ""; position: absolute; width: 90px; height: 90px; border-radius: 50%; right: -38px; top: -38px;
+      background: color-mix(in srgb,var(--kpi-color,var(--primary)) 12%,transparent);
+    }
+    .kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-weight: 700; font-size: 12px; }
+    .kpi-icon { width: 33px; height: 33px; display: grid; place-items: center; border-radius: 10px; color: var(--kpi-color,var(--primary)); background: color-mix(in srgb,var(--kpi-color,var(--primary)) 12%,transparent); }
+    .kpi-value { margin-top: 15px; font-size: clamp(24px,2.2vw,34px); line-height: 1; font-weight: 800; letter-spacing: -.05em; }
+    .kpi-footer { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin-top: 12px; color: var(--muted); font-size: 11px; }
+    .trend { display: inline-flex; align-items: center; gap: 3px; font-weight: 800; }
+    .trend.good { color: var(--success); } .trend.bad { color: var(--danger); } .trend.neutral { color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(12,1fr); gap: 14px; }
+    .chart-card { grid-column: span 6; min-height: 370px; padding: 18px; }
+    .chart-card.wide { grid-column: span 8; } .chart-card.narrow { grid-column: span 4; }
+    .card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
+    .card-header h3 { margin: 0; font-size: 15px; letter-spacing: -.02em; }
+    .card-header p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+    .card-actions { display: flex; gap: 6px; }
+    .mini-button {
+      border: 1px solid var(--line); border-radius: 9px; padding: 5px 8px; color: var(--muted);
+      background: var(--surface-2); cursor: pointer; font-size: 11px; font-weight: 800;
+    }
+    .chart-box { position: relative; height: 292px; }
+    .chart-box canvas { width: 100% !important; height: 100% !important; }
+    .insight-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-top: 14px; }
+    .insight { padding: 15px 16px; }
+    .insight strong { display: block; font-size: 13px; margin-bottom: 4px; }
+    .insight span { color: var(--muted); font-size: 12px; }
+    .section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 15px; margin: 4px 0 14px; }
+    .table-card { overflow: hidden; }
+    .table-toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px;
+      border-bottom: 1px solid var(--line); background: var(--surface);
+    }
+    .table-toolbar-left, .table-toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .table-toolbar h3 { margin: 0; font-size: 15px; }
+    .table-search {
+      min-height: 34px; width: 220px; border: 1px solid var(--line); border-radius: 9px;
+      padding: 0 10px; outline: none; background: var(--surface-solid); color: var(--ink);
+    }
+    .table-scroller { max-height: 680px; overflow: auto; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+    th, td { padding: 11px 12px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+    th {
+      position: sticky; top: 0; z-index: 5; color: var(--muted); background: var(--surface-2);
+      font-size: 10px; letter-spacing: .06em; text-transform: uppercase; cursor: pointer;
+    }
+    th:first-child, td:first-child { position: sticky; left: 0; z-index: 4; text-align: left; background: var(--surface-solid); }
+    th:nth-child(2), td:nth-child(2) { position: sticky; left: 128px; z-index: 4; text-align: left; background: var(--surface-solid); box-shadow: 8px 0 14px -14px rgba(15,23,42,.45); }
+    th:first-child, th:nth-child(2) { z-index: 7; background: var(--surface-2); }
+    td:first-child { width: 128px; min-width: 128px; font-weight: 800; color: var(--primary-2); }
+    td:nth-child(2) { width: 160px; min-width: 160px; font-weight: 700; }
+    tbody tr { transition: background .15s ease; cursor: pointer; }
+    tbody tr:hover td { background: color-mix(in srgb,var(--primary) 5%,var(--surface-solid)); }
+    .delta { font-weight: 800; } .delta.up { color: var(--success); } .delta.down { color: var(--danger); }
+    mark { padding: 0 2px; color: inherit; background: rgba(245,158,11,.3); border-radius: 3px; }
+    .operations-grid { display: grid; grid-template-columns: repeat(12,1fr); gap: 14px; }
+    .ops-card { grid-column: span 6; padding: 18px; min-height: 360px; }
+    .ops-card.full { grid-column: span 12; }
+    .region-cards { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; }
+    .region-card { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+    .region-card span { color: var(--muted); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+    .region-card strong { display: block; margin-top: 6px; font-size: 25px; letter-spacing: -.04em; }
+    .compact-table { max-height: 440px; overflow: auto; }
+    .compact-table th:nth-child(2), .compact-table td:nth-child(2) { position: static; box-shadow: none; }
+    .compact-table th:first-child, .compact-table td:first-child { left: 0; }
+    .empty { min-height: 220px; display: grid; place-items: center; color: var(--muted); text-align: center; padding: 30px; }
+    .skeleton { position: relative; overflow: hidden; color: transparent !important; background: color-mix(in srgb,var(--line) 50%,var(--surface-2)) !important; border-radius: 8px; }
+    .skeleton:after { content:""; position:absolute; inset:0; transform:translateX(-100%); background:linear-gradient(90deg,transparent,rgba(255,255,255,.48),transparent); animation:shimmer 1.3s infinite; }
+    @keyframes shimmer { to { transform: translateX(100%); } }
+    .source-note {
+      margin-top: 16px; padding: 16px 18px; display: flex; justify-content: space-between; align-items: flex-start; gap: 20px;
+      color: var(--muted); font-size: 12px;
+    }
+    .source-note strong { color: var(--ink); }
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 100; display: none; place-items: center; padding: 22px;
+      background: rgba(2,6,23,.62); backdrop-filter: blur(7px);
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      width: min(920px,100%); max-height: min(780px,90vh); overflow: auto; border: 1px solid var(--line);
+      background: var(--surface-solid); border-radius: 22px; box-shadow: 0 30px 100px rgba(0,0,0,.36);
+    }
+    .modal-header { position: sticky; top: 0; z-index: 4; display: flex; justify-content: space-between; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line); background: var(--surface-solid); }
+    .modal-header h3 { margin: 0; font-size: 19px; } .modal-header p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .modal-body { padding: 20px; }
+    .modal-metrics { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 16px; }
+    .modal-metric { padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+    .modal-metric span { color: var(--muted); font-size: 10px; font-weight: 800; text-transform: uppercase; } .modal-metric strong { display:block; margin-top:5px; font-size:20px; }
+    .toast-stack { position: fixed; right: 18px; bottom: 18px; z-index: 130; display: grid; gap: 8px; }
+    .toast { width: min(360px,calc(100vw - 36px)); padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-solid); box-shadow: var(--shadow); animation: enter .2s ease; }
+    .toast strong { display:block; font-size:12px; } .toast span { color:var(--muted); font-size:11px; }
+    .loading-overlay { position: fixed; inset: 0; z-index: 90; display: none; place-items: center; background: rgba(248,250,252,.62); backdrop-filter: blur(3px); }
+    [data-theme="dark"] .loading-overlay { background: rgba(2,6,23,.62); }
+    .loading-overlay.show { display: grid; }
+    .loader { width: 46px; height: 46px; border: 4px solid var(--line); border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .no-chart { height:100%; display:grid; place-items:center; color:var(--muted); text-align:center; padding:20px; }
+    @media (max-width: 1280px) {
+      .kpi-grid { grid-template-columns: repeat(4,1fr); }
+      .chart-card.wide, .chart-card.narrow { grid-column: span 6; }
+    }
+    @media (max-width: 900px) {
+      .topbar-inner { grid-template-columns: 1fr; }
+      .header-tools { justify-content: flex-start; }
+      .search-control { width: min(100%,360px); }
+      .kpi-grid { grid-template-columns: repeat(2,1fr); }
+      .chart-card, .chart-card.wide, .chart-card.narrow, .ops-card { grid-column: span 12; }
+      .insight-row { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 700px) {
+      .topbar-inner, .status-strip, .nav-wrap, main { padding-left: 14px; padding-right: 14px; }
+      .status-strip { align-items:flex-start; }
+      .header-tools { display:grid; grid-template-columns: 1fr auto auto auto; width:100%; }
+      .search-control { grid-column: 1/-1; width:100%; }
+      .region-control { grid-column: span 1; }
+      .hide-mobile { display:none; }
+      .nav { display:grid; grid-template-columns:repeat(4,1fr); width:100%; }
+      .nav button { padding:8px 5px; font-size:11px; }
+      .hero, .section-heading, .table-toolbar, .source-note { align-items:flex-start; flex-direction:column; }
+      .kpi-grid { grid-template-columns: 1fr 1fr; gap:9px; }
+      .kpi { min-height:130px; padding:14px; }
+      .chart-card, .ops-card { padding:14px; min-height:330px; }
+      .chart-box { height:260px; }
+      .region-cards, .modal-metrics { grid-template-columns:1fr 1fr; }
+      .table-toolbar-left, .table-toolbar-right { width:100%; }
+      .table-search { width:100%; }
+      .table-scroller { max-height:none; overflow:visible; }
+      .responsive-table { display:block; padding:10px; }
+      .responsive-table thead { display:none; }
+      .responsive-table tbody, .responsive-table tr, .responsive-table td { display:block; width:100%; }
+      .responsive-table tr { margin:0 0 10px; padding:10px; border:1px solid var(--line); border-radius:13px; background:var(--surface-solid); }
+      .responsive-table td {
+        position:static !important; display:flex; justify-content:space-between; gap:16px; padding:7px 2px;
+        border:0; text-align:right; white-space:normal; background:transparent !important; box-shadow:none !important;
+      }
+      .responsive-table td:before { content:attr(data-label); color:var(--muted); font-size:10px; font-weight:800; text-transform:uppercase; text-align:left; }
+      .responsive-table td:first-child, .responsive-table td:nth-child(2) { min-width:0; text-align:right; }
+      .modal-body { padding:14px; }
+    }
+    @media print {
+      .topbar, .nav-wrap, .table-toolbar, .button, .icon-button, .segmented, .toast-stack { display:none !important; }
+      body { background:#fff; color:#111; }
+      main { max-width:none; padding:0; }
+      .view { display:none !important; }
+      .view.active { display:block !important; }
+      .card { box-shadow:none; break-inside:avoid; }
+      .chart-card { min-height:320px; }
+      .table-scroller { max-height:none; overflow:visible; }
+    }
+  </style>
+</head>
+<body>
+  <div class="dashboard" id="dashboardRoot">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="logo" aria-label="Company logo placeholder">CS</div>
+          <div class="brand-copy">
+            <div class="eyebrow">Executive Analytics</div>
+            <h1>Customer Success Performance Dashboard</h1>
+          </div>
+        </div>
+        <div class="header-tools">
+          <label class="control search-control" title="Search across metrics, channels, agents, and open cases">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.8-3.8"></path></svg>
+            <input id="globalSearch" type="search" placeholder="Search all metrics...">
+          </label>
+          <label class="control region-control">
+            <span class="hide-mobile">Region</span>
+            <select id="regionSelect" aria-label="Region filter">
+              <option>All Regions</option>
+              <option>IN &amp; ROW</option>
+              <option>US</option>
+              <option>Total</option>
+            </select>
+          </label>
+          <button class="icon-button" id="refreshButton" title="Refresh live data" aria-label="Refresh live data">
+            <svg viewBox="0 0 24 24"><path d="M20 6v5h-5"></path><path d="M4 18v-5h5"></path><path d="M18.5 9A7 7 0 0 0 6 6.5L4 11"></path><path d="M5.5 15A7 7 0 0 0 18 17.5l2-4.5"></path></svg>
+          </button>
+          <button class="icon-button" id="themeButton" title="Toggle dark mode" aria-label="Toggle dark mode">
+            <svg viewBox="0 0 24 24"><path d="M20.5 15.2A8 8 0 0 1 8.8 3.5 8.5 8.5 0 1 0 20.5 15.2Z"></path></svg>
+          </button>
+          <button class="icon-button" id="fullscreenButton" title="Fullscreen" aria-label="Fullscreen">
+            <svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg>
+          </button>
+          <button class="button primary hide-mobile" id="downloadButton">
+            <svg viewBox="0 0 24 24"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path></svg>
+            Download
+          </button>
+        </div>
+      </div>
+      <div class="status-strip">
+        <div class="status-left">
+          <span class="live-dot" id="liveDot"></span>
+          <strong id="connectionLabel">Connecting to Google Sheets</strong>
+          <span id="lastUpdated">Not loaded</span>
+        </div>
+        <div class="status-right">
+          <span class="chip" id="coverageChip">Source coverage loading</span>
+          <a class="chip" href="https://docs.google.com/spreadsheets/d/1PQAGQvYSXJMzSzCsywMX21t05X3F0xo2qIwsTAZN3w4/edit?usp=sharing" target="_blank" rel="noopener">Open source sheet</a>
+        </div>
+      </div>
+    </header>
+
+    <div class="nav-wrap">
+      <nav class="nav" aria-label="Dashboard sections">
+        <button data-view="overview" class="active">Overview</button>
+        <button data-view="monthly">Monthly</button>
+        <button data-view="weekly">Weekly</button>
+        <button data-view="operations">Operations</button>
+      </nav>
+    </div>
+
+    <main>
+      <section class="view active" id="view-overview">
+        <div class="hero">
+          <div>
+            <div class="eyebrow">Latest performance</div>
+            <h2 id="overviewTitle">Support health at a glance</h2>
+            <p>Region-aware KPIs, service quality, response speed, and channel mix from the latest available source period.</p>
+          </div>
+          <div class="segmented" id="trendToggle">
+            <button data-granularity="weekly" class="active">Weekly</button>
+            <button data-granularity="monthly">Monthly</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <div class="grid">
+          <article class="card chart-card wide">
+            <div class="card-header">
+              <div><h3>Volume Trend</h3><p>Total intake and closed tickets by period</p></div>
+              <button class="mini-button" data-drill="Total Volume">Analyze</button>
+            </div>
+            <div class="chart-box"><canvas id="volumeChart"></canvas></div>
+          </article>
+          <article class="card chart-card narrow">
+            <div class="card-header">
+              <div><h3>Channel Contribution</h3><p>Latest monthly volume mix</p></div>
+              <button class="mini-button" data-drill="channel-mix">Details</button>
+            </div>
+            <div class="chart-box"><canvas id="channelChart"></canvas></div>
+          </article>
+          <article class="card chart-card">
+            <div class="card-header">
+              <div><h3>Quality Signals</h3><p>FCR, CSAT, and missed rate</p></div>
+              <button class="mini-button" data-drill="FCR %">Analyze</button>
+            </div>
+            <div class="chart-box"><canvas id="qualityChart"></canvas></div>
+          </article>
+          <article class="card chart-card">
+            <div class="card-header">
+              <div><h3>Response Speed</h3><p>Average resolution and first response time</p></div>
+              <button class="mini-button" data-drill="ART">Analyze</button>
+            </div>
+            <div class="chart-box"><canvas id="speedChart"></canvas></div>
+          </article>
+          <article class="card chart-card wide">
+            <div class="card-header">
+              <div><h3>Channel Comparison</h3><p>Monthly ticket volume by support channel</p></div>
+              <button class="mini-button" data-drill="channel-comparison">Details</button>
+            </div>
+            <div class="chart-box"><canvas id="comparisonChart"></canvas></div>
+          </article>
+          <article class="card chart-card narrow">
+            <div class="card-header"><div><h3>Executive Readout</h3><p>Automated source-backed observations</p></div></div>
+            <div id="insightPanel"></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="view" id="view-monthly">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">Monthly dashboard</div>
+            <h2>Channel performance by month</h2>
+            <p>Every channel and metric from the source dashboard, recalculated instantly for the selected region.</p>
+          </div>
+        </div>
+        <article class="card table-card">
+          <div class="table-toolbar">
+            <div class="table-toolbar-left">
+              <h3>Monthly Performance</h3>
+              <input class="table-search" id="monthlySearch" type="search" placeholder="Filter monthly table">
+              <span class="chip" id="monthlyCount">0 rows</span>
+            </div>
+            <div class="table-toolbar-right">
+              <button class="mini-button" data-export="monthly-csv">CSV</button>
+              <button class="mini-button" data-export="monthly-excel">Excel</button>
+              <button class="mini-button" data-export="dashboard-pdf">PDF</button>
+            </div>
+          </div>
+          <div class="table-scroller"><table class="responsive-table" id="monthlyTable"></table></div>
+        </article>
+      </section>
+
+      <section class="view" id="view-weekly">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">Weekly dashboard</div>
+            <h2>Channel performance by week</h2>
+            <p>Eight weekly periods with region-aware values, computed week-over-week movement, sorting, search, and exports.</p>
+          </div>
+        </div>
+        <article class="card table-card">
+          <div class="table-toolbar">
+            <div class="table-toolbar-left">
+              <h3>Weekly Performance</h3>
+              <input class="table-search" id="weeklySearch" type="search" placeholder="Filter weekly table">
+              <span class="chip" id="weeklyCount">0 rows</span>
+            </div>
+            <div class="table-toolbar-right">
+              <button class="mini-button" data-export="weekly-csv">CSV</button>
+              <button class="mini-button" data-export="weekly-excel">Excel</button>
+              <button class="mini-button" data-export="dashboard-pdf">PDF</button>
+            </div>
+          </div>
+          <div class="table-scroller"><table class="responsive-table" id="weeklyTable"></table></div>
+        </article>
+      </section>
+
+      <section class="view" id="view-operations">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">Operational detail</div>
+            <h2>Workload, staffing, and case follow-up</h2>
+            <p>Hourly demand, latest agent throughput, regional mix, and the source open-case register.</p>
+          </div>
+        </div>
+        <div class="operations-grid">
+          <article class="card ops-card">
+            <div class="card-header"><div><h3>Regional Snapshot</h3><p>Latest monthly ticket volume</p></div></div>
+            <div class="region-cards" id="regionCards"></div>
+            <div id="regionQuality" style="margin-top:14px"></div>
+          </article>
+          <article class="card ops-card">
+            <div class="card-header"><div><h3>Hourly Demand</h3><p>Average daily ticket pattern from the source hourly tab</p></div></div>
+            <div class="chart-box"><canvas id="hourlyChart"></canvas></div>
+          </article>
+          <article class="card ops-card">
+            <div class="card-header"><div><h3>Agent Leaderboard</h3><p>Latest month throughput and response metrics</p></div></div>
+            <div class="compact-table"><table id="agentTable"></table></div>
+          </article>
+          <article class="card ops-card">
+            <div class="card-header"><div><h3>Open Case Mix</h3><p>Current unresolved workload by status and origin</p></div></div>
+            <div class="chart-box"><canvas id="openCaseChart"></canvas></div>
+          </article>
+          <article class="card ops-card full table-card">
+            <div class="table-toolbar">
+              <div class="table-toolbar-left">
+                <h3>Open / Pending Cases</h3>
+                <input class="table-search" id="caseSearch" type="search" placeholder="Search case, owner, status, origin">
+                <span class="chip" id="caseCount">0 cases</span>
+              </div>
+              <div class="table-toolbar-right">
+                <button class="mini-button" data-export="cases-csv">CSV</button>
+                <button class="mini-button" data-export="cases-excel">Excel</button>
+              </div>
+            </div>
+            <div class="table-scroller"><table class="responsive-table" id="caseTable"></table></div>
+          </article>
+        </div>
+      </section>
+
+      <aside class="card source-note">
+        <div>
+          <strong>Methodology.</strong> Additive KPIs are summed across channels. FCR is FCR count divided by total volume; missed rate is open/pending divided by total volume. ART and FRT use ticket-weighted averages where the source provides a value. CSAT is weighted by response count.
+        </div>
+        <div>
+          <strong>Important.</strong> Current month and current week may be partial. “All Regions” and “Total” both use the Sheet's Total column; they are retained as separate choices to match the source control.
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <div><h3 id="modalTitle">Analysis</h3><p id="modalSubtitle"></p></div>
+        <button class="icon-button" id="modalClose" aria-label="Close modal">
+          <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+  <div class="toast-stack" id="toastStack"></div>
+  <div class="loading-overlay" id="loadingOverlay"><div class="loader" aria-label="Loading"></div></div>
+
+  <script>
+    "use strict";
+
+    const CONFIG = {
+      SHEET_ID: "1PQAGQvYSXJMzSzCsywMX21t05X3F0xo2qIwsTAZN3w4",
+      AUTO_REFRESH_MINUTES: 5,
+      SOURCES: {
+        monthly: { sheet: "Monthly_Dashboard", range: "A1:L54" },
+        weekly: { sheet: "Weekly_Dashboard", range: "A1:AA54" },
+        hourly: { sheet: "Hourly Trends", range: "A1:G26" },
+        agents: { sheet: "Agent_Monthly_Data", range: "A1:V70" },
+        openCases: { sheet: "Detail_OpenCases", range: "A1:Q124" },
+        region: { sheet: "Region_Dashboard", range: "A1:F125" }
+      }
+    };
+
+    const FALLBACK_DATA = {"verifiedAt":"2026-06-12T09:15:41.991638+00:00","data":{"monthly":[["\ud83c\udf0d Region Filter:","All Regions",null,null,null,null,null,null,null,null,null,null],["MONTHLY PERFORMANCE DASHBOARD \u2014 REGION BIFURCATED",null,null,null,null,null,null,null,null,null,null,null],[null,null,"2026-04-26T00:00:00","2026-04-26T00:00:00","2026-04-26T00:00:00","2026-05-26T00:00:00","2026-05-26T00:00:00","2026-05-26T00:00:00","2026-06-26T00:00:00","2026-06-26T00:00:00","2026-06-26T00:00:00","\u0394%"],["Channel","Metric","IN & ROW","US","Total","IN & ROW","US","Total","IN & ROW","US","Total","MoM Total \u0394%"],["Call Support","Total Volume",4729.0,2715.0,7444.0,5310.0,2757.0,8067.0,2017.0,1268.0,3285.0,-0.5927854221],[null,"Closed",4729.0,2715.0,7444.0,5305.0,2753.0,8058.0,1997.0,1237.0,3234.0,-0.5986597171],[null,"Open / Pending",0.0,0.0,0.0,5.0,4.0,9.0,20.0,31.0,51.0,4.666666667],[null,"Missed %",0.0,0.0,0.0,0.0009416195856873823,0.0014508523757707653,0.0011156563778356265,0.00991571641051066,0.02444794952681388,0.015525114155251141,null],[null,"FCR Count",2641.0,2067.0,4708.0,2776.0,2059.0,4835.0,1084.0,961.0,2045.0,-0.5770423992],[null,"FCR %",0.5584690209346584,0.7613259668508288,0.6324556689951639,0.5227871939736346,0.7468262604280015,0.5993553985372505,0.5374318294496777,0.7578864353312302,0.6225266362252664,null],[null,"ART",0.2926224074074074,0.43559020833333334,0.35052525462962963,0.18836112268518518,0.2450910532407407,0.20986168981481482,0.07081791666666666,0.1425921875,0.10051850694444446,null],[null,"Avg FRT",null,null,null,null,null,null,null,null,null,null],[null,"CSAT % (Satisfied)",0.9852125693160814,1.0,0.9857142857142858,0.9761467889908257,0.95,0.9752212389380531,0.9657794676806084,0.9,0.9633699633699634,null],[null,"CSAT Responses",541.0,19.0,560.0,545.0,20.0,565.0,263.0,10.0,273.0,null],["Chat","Total Volume",3483.0,930.0,4413.0,2671.0,680.0,3351.0,1192.0,343.0,1535.0,-0.5419277828],[null,"Closed",3483.0,930.0,4413.0,2670.0,680.0,3350.0,1163.0,322.0,1485.0,-0.5567164179],[null,"Open / Pending",0.0,0.0,0.0,1.0,0.0,1.0,29.0,21.0,50.0,49],[null,"Missed %",0.0,0.0,0.0,0.00037439161362785476,0.0,0.0002984183825723665,0.024328859060402684,0.061224489795918366,0.03257328990228013,null],[null,"FCR Count",2995.0,801.0,3796.0,2258.0,571.0,2829.0,1020.0,292.0,1312.0,-0.5362318841],[null,"FCR %",0.8598908986505885,0.8612903225806452,0.8601858146385679,0.845376263571696,0.8397058823529412,0.8442256042972247,0.8557046979865772,0.8513119533527697,0.8547231270358306,null],[null,"ART",1.0106944444444443,1.2961741319444444,1.0717216203703706,0.43266035879629633,0.5853139004629629,0.4634117013888889,0.23702715277777778,0.2494113773148148,0.23969542824074075,null],[null,"Avg FRT",0.004292094907407408,0.03589755787037037,0.01088795138888889,0.0007738657407407407,0.004232118055555555,0.001475648148148148,0.0005720023148148148,0.015389386574074074,0.0038324074074074076,null],[null,"CSAT % (Satisfied)",0.4824242424242424,0.41621621621621624,0.47029702970297027,0.5561224489795918,0.46846846846846846,0.5452513966480447,0.5755627009646302,0.4915254237288136,0.5621621621621622,null],[null,"CSAT Responses",825.0,185.0,1010.0,784.0,111.0,895.0,311.0,59.0,370.0,null],["Email","Total Volume",3106.0,817.0,3923.0,3189.0,725.0,3914.0,1155.0,378.0,1533.0,-0.6083290751],[null,"Closed",3106.0,817.0,3923.0,3186.0,723.0,3909.0,1130.0,369.0,1499.0,-0.6165259657],[null,"Open / Pending",0.0,0.0,0.0,3.0,2.0,5.0,25.0,9.0,34.0,5.8],[null,"Missed %",0.0,0.0,0.0,0.0009407337723424271,0.002758620689655172,0.0012774655084312723,0.021645021645021644,0.023809523809523808,0.02217873450750163,null],[null,"FCR Count",1880.0,677.0,2557.0,1769.0,591.0,2360.0,632.0,315.0,947.0,-0.5987288136],[null,"FCR %",0.6052801030264006,0.828641370869033,0.6517970940606679,0.5547193477579179,0.8151724137931035,0.6029637199795606,0.5471861471861472,0.8333333333333334,0.6177429876060013,null],[null,"ART",0.810589988425926,0.8492696412037036,0.81875,0.36797997685185185,0.401602337962963,0.37425306712962964,0.20144429398148148,0.21697810185185185,0.20532504629629628,null],[null,"Avg FRT",0.0314437037037037,0.04363928240740741,0.03434988425925926,0.026811018518518522,0.03881835648148148,0.02957190972222222,0.009026967592592592,0.0419609837962963,0.01880425925925926,null],[null,"CSAT % (Satisfied)",0.14285714285714285,0.07692307692307693,0.1111111111111111,0.22727272727272727,0.0,0.17857142857142858,0.625,0.0,0.4166666666666667,null],[null,"CSAT Responses",14.0,13.0,27.0,22.0,6.0,28.0,8.0,4.0,12.0,null],["Trainer & Sales","Total Volume",510.0,183.0,693.0,727.0,188.0,915.0,253.0,99.0,352.0,-0.6153005464],[null,"Closed",510.0,183.0,693.0,726.0,187.0,913.0,225.0,81.0,306.0,-0.6648411829],[null,"Open / Pending",0.0,0.0,0.0,1.0,1.0,2.0,28.0,18.0,46.0,22],[null,"Missed %",0.0,0.0,0.0,0.001375515818431912,0.005319148936170213,0.002185792349726776,0.11067193675889328,0.18181818181818182,0.13068181818181818,null],[null,"FCR Count",472.0,151.0,623.0,662.0,158.0,820.0,229.0,90.0,319.0,-0.6109756098],[null,"FCR %",0.9254901960784314,0.825136612021858,0.898989898989899,0.9105914718019257,0.8404255319148937,0.8961748633879781,0.9051383399209486,0.9090909090909091,0.90625,null],[null,"ART",2.7392086574074073,2.0070127546296295,2.5447357291666663,1.2729011921296296,1.055232997685185,1.2286911111111112,0.5877976157407407,0.6051160300925926,0.592312986111111,null],[null,"Avg FRT",1.234015324074074,0.5515294328703704,1.0472765162037039,0.45314310185185186,0.31798266203703707,0.4230889930555556,0.18110480324074074,0.18828502314814813,0.1832220486111111,null],[null,"CSAT % (Satisfied)",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"CSAT Responses",1.0,0.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,null],["WhatsApp","Total Volume",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"Closed",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"Open / Pending",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"Missed %",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"FCR Count",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"FCR %",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"ART",null,null,null,null,null,null,null,null,null,null],[null,"Avg FRT",null,null,null,null,null,null,null,null,null,null],[null,"CSAT % (Satisfied)",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"CSAT Responses",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null]],"weekly":[["\ud83c\udf0d Region Filter:","US",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],["WEEKLY PERFORMANCE DASHBOARD \u2014 REGION BIFURCATED",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],[null,null,"20 Apr-26 Apr","20 Apr-26 Apr","20 Apr-26 Apr","27 Apr-03 May","27 Apr-03 May","27 Apr-03 May","04 May-10 May","04 May-10 May","04 May-10 May","11 May-17 May","11 May-17 May","11 May-17 May","18 May-24 May","18 May-24 May","18 May-24 May","25 May-31 May","25 May-31 May","25 May-31 May","01 Jun-07 Jun","01 Jun-07 Jun","01 Jun-07 Jun","08 Jun-14 Jun","08 Jun-14 Jun","08 Jun-14 Jun","\u0394%"],["Channel","Metric","IN & ROW","US","Total","IN & ROW","US","Total","IN & ROW","US","Total","IN & ROW","US","Total","IN & ROW","US","Total","IN & ROW","US","Total","IN & ROW","US","Total","IN & ROW","US","Total","WoW Total \u0394%"],["Call Support","Total Volume",1125.0,601.0,1726.0,982.0,580.0,1562.0,1348.0,571.0,1919.0,1188.0,715.0,1903.0,1284.0,644.0,1928.0,1126.0,623.0,1749.0,1260.0,767.0,2027.0,757.0,501.0,1258.0,-0.3793783917],[null,"Closed",1125.0,601.0,1726.0,982.0,580.0,1562.0,1346.0,571.0,1917.0,1188.0,714.0,1902.0,1284.0,642.0,1926.0,1123.0,622.0,1745.0,1252.0,762.0,2014.0,745.0,475.0,1220.0,-0.3942403178],[null,"Open / Pending",0.0,0.0,0.0,0.0,0.0,0.0,2.0,0.0,2.0,0.0,1.0,1.0,0.0,2.0,2.0,3.0,1.0,4.0,8.0,5.0,13.0,12.0,26.0,38.0,1.923076923],[null,"Missed %",0.0,0.0,0.0,0.0,0.0,0.0,0.001483679525222552,0.0,0.0010422094841063053,0.0,0.0013986013986013986,0.0005254860746190226,0.0,0.003105590062111801,0.001037344398340249,0.0026642984014209592,0.0016051364365971107,0.002287021154945683,0.006349206349206349,0.00651890482398957,0.006413418845584608,0.015852047556142668,0.05189620758483034,0.030206677265500796,null],[null,"FCR Count",617.0,465.0,1082.0,576.0,469.0,1045.0,714.0,423.0,1137.0,706.0,532.0,1238.0,612.0,467.0,1079.0,534.0,468.0,1002.0,655.0,556.0,1211.0,429.0,405.0,834.0,-0.3113129645],[null,"FCR %",0.5484444444444444,0.7737104825291181,0.626882966396292,0.5865580448065173,0.8086206896551724,0.6690140845070423,0.5296735905044511,0.7408056042031523,0.5924960917144346,0.5942760942760943,0.7440559440559441,0.6505517603783499,0.4766355140186916,0.7251552795031055,0.5596473029045643,0.47424511545293074,0.7512038523274478,0.5728987993138936,0.5198412698412699,0.7249022164276402,0.5974346324617662,0.5667107001321003,0.8083832335329342,0.6629570747217806,null],[null,"ART",0.27819336805555556,0.4881884490740741,0.36045800925925925,0.30957275462962963,0.4179097453703704,0.35340672453703703,0.2553802199074074,0.1972685185185185,0.23595130787037036,0.1734276851851852,0.2509296064814815,0.20561148148148145,0.15409840277777778,0.26555377314814815,0.19544688657407408,0.14805680555555556,0.24501042824074076,0.1859779050925926,0.08620466435185185,0.17273834490740742,0.12151322916666667,0.04495293981481482,0.09499656249999999,0.06613440972222222,null],[null,"Avg FRT",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],[null,"CSAT % (Satisfied)",0.9664429530201343,1.0,0.9683544303797469,0.9836065573770492,0.0,0.9836065573770492,0.965034965034965,1.0,0.9655172413793104,0.9776119402985075,0.8571428571428571,0.9716312056737588,0.9754098360655737,1.0,0.976,0.9813084112149533,1.0,0.9826086956521739,0.9712643678160919,1.0,0.9722222222222222,0.9550561797752809,0.75,0.946236559139785,null],[null,"CSAT Responses",149.0,9.0,158.0,122.0,0.0,122.0,143.0,2.0,145.0,134.0,7.0,141.0,122.0,3.0,125.0,107.0,8.0,115.0,174.0,6.0,180.0,89.0,4.0,93.0,null],["Chat","Total Volume",869.0,206.0,1075.0,630.0,163.0,793.0,608.0,150.0,758.0,665.0,171.0,836.0,613.0,149.0,762.0,527.0,157.0,684.0,733.0,200.0,933.0,459.0,143.0,602.0,-0.3547695606],[null,"Closed",869.0,206.0,1075.0,630.0,163.0,793.0,608.0,150.0,758.0,665.0,171.0,836.0,612.0,149.0,761.0,527.0,157.0,684.0,726.0,196.0,922.0,437.0,126.0,563.0,-0.3893709328],[null,"Open / Pending",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0,1.0,0.0,0.0,0.0,7.0,4.0,11.0,22.0,17.0,39.0,2.545454545],[null,"Missed %",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0016313213703099511,0.0,0.0013123359580052493,0.0,0.0,0.0,0.009549795361527967,0.02,0.011789924973204717,0.04793028322440087,0.11888111888111888,0.06478405315614617,null],[null,"FCR Count",762.0,175.0,937.0,539.0,141.0,680.0,500.0,119.0,619.0,567.0,148.0,715.0,518.0,126.0,644.0,450.0,129.0,579.0,624.0,165.0,789.0,396.0,127.0,523.0,-0.3371356147],[null,"FCR %",0.8768699654775605,0.8495145631067961,0.8716279069767442,0.8555555555555555,0.8650306748466258,0.8575031525851198,0.8223684210526315,0.7933333333333333,0.816622691292876,0.8526315789473684,0.8654970760233918,0.8552631578947368,0.8450244698205547,0.8456375838926175,0.8451443569553806,0.8538899430740038,0.821656050955414,0.8464912280701754,0.8512960436562074,0.825,0.8456591639871383,0.8627450980392157,0.8881118881118881,0.8687707641196013,null],[null,"ART",0.9793978819444444,1.208144548611111,1.0232729398148148,0.6130127546296297,0.9635931018518519,0.6853618171296296,0.5656607638888889,0.5396388888888889,0.5604702314814815,0.44874328703703703,0.6842145833333333,0.4970813310185185,0.24696480324074072,0.27686894675925927,0.25285861111111113,0.3599775115740741,0.44882369212962964,0.37941261574074076,0.27617869212962964,0.32542032407407406,0.28660891203703703,0.17411774305555555,0.1338777777777778,0.1652150925925926,null],[null,"Avg FRT",0.0012591319444444444,0.005315046296296297,0.0020347453703703704,0.0009631597222222222,0.001695636574074074,0.0011140972222222223,0.0006658449074074074,0.0007783333333333334,0.0006880092592592593,0.0010855902777777778,0.0014944791666666665,0.0011693287037037037,0.0006967129629629629,0.014671886574074075,0.0034329861111111115,0.0005824421296296296,0.0013136921296296297,0.0007502893518518519,0.0006177083333333333,0.006034722222222222,0.0017789120370370372,0.0004988425925925926,0.029146238425925928,0.007057847222222222,null],[null,"CSAT % (Satisfied)",0.4784688995215311,0.3541666666666667,0.45525291828793774,0.5942857142857143,0.6666666666666666,0.6039603960396039,0.5625,0.41935483870967744,0.5410628019323671,0.5133689839572193,0.4090909090909091,0.5023923444976076,0.5397727272727273,0.47058823529411764,0.533678756476684,0.5606936416184971,0.5,0.5507246376811594,0.5841584158415841,0.3611111111111111,0.5504201680672269,0.5596330275229358,0.6956521739130435,0.5833333333333334,null],[null,"CSAT Responses",209.0,48.0,257.0,175.0,27.0,202.0,176.0,31.0,207.0,187.0,22.0,209.0,176.0,17.0,193.0,173.0,34.0,207.0,202.0,36.0,238.0,109.0,23.0,132.0,null],["Email","Total Volume",739.0,171.0,910.0,628.0,194.0,822.0,849.0,150.0,999.0,778.0,202.0,980.0,669.0,167.0,836.0,642.0,128.0,770.0,747.0,223.0,970.0,408.0,155.0,563.0,-0.4195876289],[null,"Closed",739.0,171.0,910.0,628.0,194.0,822.0,849.0,150.0,999.0,778.0,201.0,979.0,668.0,167.0,835.0,640.0,127.0,767.0,746.0,222.0,968.0,384.0,147.0,531.0,-0.451446281],[null,"Open / Pending",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,2.0,1.0,3.0,1.0,1.0,2.0,24.0,8.0,32.0,15],[null,"Missed %",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0049504950495049506,0.0010204081632653062,0.0014947683109118087,0.0,0.0011961722488038277,0.003115264797507788,0.0078125,0.003896103896103896,0.0013386880856760374,0.004484304932735426,0.002061855670103093,0.058823529411764705,0.05161290322580645,0.056838365896980464,null],[null,"FCR Count",426.0,140.0,566.0,398.0,156.0,554.0,431.0,126.0,557.0,442.0,160.0,602.0,390.0,134.0,524.0,346.0,108.0,454.0,382.0,177.0,559.0,250.0,138.0,388.0,-0.3059033989],[null,"FCR %",0.5764546684709067,0.8187134502923976,0.621978021978022,0.6337579617834395,0.8041237113402062,0.6739659367396593,0.5076560659599529,0.84,0.5575575575575575,0.5681233933161953,0.7920792079207921,0.6142857142857143,0.5829596412556054,0.8023952095808383,0.6267942583732058,0.5389408099688473,0.84375,0.5896103896103896,0.5113788487282463,0.7937219730941704,0.5762886597938144,0.6127450980392157,0.8903225806451613,0.6891651865008881,null],[null,"ART",0.703406087962963,0.7213954976851852,0.7068326388888888,0.46854997685185185,0.3653137615740741,0.4439820486111111,0.4288029861111111,0.6128684837962963,0.45669745370370374,0.2792648263888889,0.44891625,0.3144386226851852,0.4265451388888889,0.3139665277777778,0.4039169791666667,0.2914745833333333,0.2811930787037037,0.2897633449074074,0.2204125462962963,0.2072458101851852,0.21737847222222223,0.16514827546296296,0.23101379629629631,0.1838759953703704,null],[null,"Avg FRT",0.02402630787037037,0.021622083333333333,0.023492037037037037,0.02510228009259259,0.020574328703703706,0.023907314814814815,0.04439121527777778,0.04830729166666667,0.04519109953703704,0.03345074074074074,0.04576283564814815,0.0366718287037037,0.021813344907407408,0.02744564814814815,0.02311621527777778,0.008972453703703705,0.045497499999999996,0.016411608796296297,0.007682939814814815,0.019022708333333332,0.010972222222222222,0.011285266203703704,0.07733763888888888,0.03163111111111111,null],[null,"CSAT % (Satisfied)",0.0,0.0,0.0,0.0,0.0,0.0,0.4,0.0,0.2857142857142857,0.3333333333333333,0.0,0.2857142857142857,0.14285714285714285,0.0,0.14285714285714285,0.0,0.0,0.0,0.6,0.0,0.42857142857142855,0.6666666666666666,0.0,0.4,null],[null,"CSAT Responses",4.0,5.0,9.0,5.0,3.0,8.0,5.0,2.0,7.0,6.0,1.0,7.0,7.0,0.0,7.0,4.0,2.0,6.0,5.0,2.0,7.0,3.0,2.0,5.0,null],["Trainer & Sales","Total Volume",147.0,51.0,198.0,136.0,46.0,182.0,147.0,29.0,176.0,186.0,53.0,239.0,183.0,50.0,233.0,173.0,44.0,217.0,164.0,49.0,213.0,89.0,50.0,139.0,-0.3474178404],[null,"Closed",147.0,51.0,198.0,136.0,46.0,182.0,147.0,29.0,176.0,186.0,53.0,239.0,182.0,49.0,231.0,173.0,44.0,217.0,162.0,47.0,209.0,63.0,34.0,97.0,-0.5358851675],[null,"Open / Pending",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0,2.0,0.0,0.0,0.0,2.0,2.0,4.0,26.0,16.0,42.0,9.5],[null,"Missed %",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.00546448087431694,0.02,0.008583690987124463,0.0,0.0,0.0,0.012195121951219513,0.04081632653061224,0.018779342723004695,0.29213483146067415,0.32,0.302158273381295,null],[null,"FCR Count",140.0,42.0,182.0,128.0,32.0,160.0,138.0,25.0,163.0,173.0,43.0,216.0,165.0,44.0,209.0,151.0,36.0,187.0,147.0,45.0,192.0,82.0,45.0,127.0,-0.3385416667],[null,"FCR %",0.9523809523809523,0.8235294117647058,0.9191919191919192,0.9411764705882353,0.6956521739130435,0.8791208791208791,0.9387755102040817,0.8620689655172413,0.9261363636363636,0.9301075268817204,0.8113207547169812,0.9037656903765691,0.9016393442622951,0.88,0.8969957081545065,0.8728323699421965,0.8181818181818182,0.8617511520737328,0.8963414634146342,0.9183673469387755,0.9014084507042254,0.9213483146067416,0.9,0.9136690647482014,null],[null,"ART",3.0280092592592593,1.7914624189814816,2.7095047685185185,1.5203125,0.8855827314814815,1.3598862962962963,1.4908410995370371,1.381920497685185,1.472476585648148,1.6338298958333333,1.4939369675925924,1.6032650578703702,0.8855671296296296,0.5916241550925926,0.8226710300925926,1.0818794675925927,0.8577405092592593,1.0385318402777777,0.6410373263888889,0.7648148148148148,0.6682079976851852,0.4546983564814815,0.39375,0.43355300925925927,null],[null,"Avg FRT",1.4691113425925926,0.12834722222222222,1.0816072569444444,0.7436413078703703,0.0971414699074074,0.5676951504629629,0.49556502314814815,0.15519547453703703,0.4377664236111111,0.7014950462962963,0.566553287037037,0.6693972453703704,0.2995866435185185,0.20495833333333335,0.27788290509259256,0.28737416666666665,0.3293087152777778,0.29693437500000003,0.19716804398148147,0.2846316435185185,0.21868315972222221,0.1524349537037037,0.09193840277777778,0.13017222222222222,null],[null,"CSAT % (Satisfied)",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"CSAT Responses",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],["WhatsApp","Total Volume",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"Closed",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"Open / Pending",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"Missed %",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"FCR Count",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"FCR %",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"ART",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],[null,"Avg FRT",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],[null,"CSAT % (Satisfied)",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null],[null,"CSAT Responses",0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,null]],"hourly":[["HOURLY VOLUME TRENDS",null,null,null,null,null,null],["Hour","Apr-26 \u2014 Volume","Daily Avg","May-26 \u2014 Volume","Daily Avg","Jun-26 \u2014 Volume","Daily Avg"],[0.0,1377.0,62.59,1350.0,64.29,565.0,28.25],[0.041666666666666664,1256.0,57.09,1189.0,56.62,505.0,25.25],[0.08333333333333333,996.0,45.27,809.0,38.52,380.0,19.0],[0.125,684.0,31.09,714.0,34.0,283.0,14.15],[0.16666666666666666,591.0,26.86,551.0,26.24,248.0,12.4],[0.20833333333333334,458.0,20.82,505.0,24.05,205.0,10.25],[0.25,420.0,19.09,468.0,22.29,232.0,11.6],[0.2916666666666667,603.0,27.41,555.0,26.43,218.0,10.9],[0.3333333333333333,786.0,35.73,694.0,33.05,294.0,14.7],[0.375,831.0,37.77,691.0,32.9,316.0,15.8],[0.4166666666666667,674.0,30.64,617.0,29.38,313.0,15.65],[0.4583333333333333,540.0,24.55,538.0,25.62,221.0,11.05],[0.5,376.0,17.09,411.0,19.57,183.0,9.15],[0.5416666666666666,310.0,14.09,340.0,16.19,129.0,6.45],[0.5833333333333334,300.0,13.64,327.0,15.57,124.0,6.2],[0.625,532.0,24.18,502.0,23.9,225.0,11.25],[0.6666666666666666,686.0,31.18,731.0,34.81,246.0,12.3],[0.7083333333333334,880.0,40.0,919.0,43.76,354.0,17.7],[0.75,1039.0,47.23,1025.0,48.81,406.0,20.3],[0.7916666666666666,1003.0,45.59,1048.0,49.9,421.0,21.05],[0.8333333333333334,869.0,39.5,997.0,47.48,398.0,19.9],[0.875,1058.0,48.09,1122.0,53.43,395.0,19.75],[0.9166666666666666,1215.0,55.23,1167.0,55.57,418.0,20.9],[0.9583333333333334,1253.0,56.95,1264.0,60.19,457.0,22.85]],"agents":[["AGENT MONTHLY PERFORMANCE",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],["Agent","Apr-26 \u2014 Total Tickets","Working Days","Tickets/Day","Closed","ART","Avg FRT","CSAT %","May-26 \u2014 Total Tickets","Working Days","Tickets/Day","Closed","ART","Avg FRT","CSAT %","Jun-26 \u2014 Total Tickets","Working Days","Tickets/Day","Closed","ART","Avg FRT","CSAT %"],["Abhishek Banerjee",689.0,22.0,31.32,689.0,0.4515625,0.06967410879629629,0.34146341463414637,403.0,21.0,19.19,403.0,0.12955458333333333,0.013455659722222221,0.6666666666666666,81.0,20.0,4.05,67.0,0.18734217592592592,0.27039141203703704,null],["Ajay krishna",0.0,22.0,0.0,0.0,null,null,null,89.0,21.0,4.24,82.0,0.38986280092592596,0.0349537037037037,null,110.0,20.0,5.5,89.0,0.269165162037037,0.04071180555555556,null],["Akanksha Singh",4.0,22.0,0.18,4.0,0.04913194444444444,0.014583333333333334,null,7.0,21.0,0.33,7.0,0.7353174652777777,0.002777777777777778,null,2.0,20.0,0.1,2.0,0.01597222222222222,null,null],["Akash Chauhan",298.0,22.0,13.55,296.0,0.41705846064814817,0.3126780671296296,null,431.0,21.0,20.52,430.0,0.1630135648148148,0.03949247685185185,null,142.0,20.0,7.1,140.0,0.18073413194444443,0.00601287037037037,null],["Anisha Kalita",173.0,22.0,7.86,173.0,0.30671162037037036,0.21102777777777776,0.0,0.0,21.0,0.0,0.0,null,null,null,0.0,20.0,0.0,0.0,null,null,null],["Anjali Thakur",479.0,22.0,21.77,455.0,1.593911886574074,0.004128298611111111,0.46153846153846156,448.0,21.0,21.33,441.0,0.5189950925925926,0.0010290740740740742,0.539568345323741,133.0,20.0,6.65,131.0,0.16664016203703702,0.0008413425925925925,0.4594594594594595],["Anurag Ramesh",668.0,22.0,30.36,668.0,1.108548136574074,0.11925827546296297,0.4153846153846154,346.0,21.0,16.48,344.0,0.7097726851851852,0.08301212962962963,0.5,180.0,20.0,9.0,155.0,0.3696905787037037,0.07385166666666666,0.4230769230769231],["Asish Singh",322.0,22.0,14.64,321.0,0.8948143865740741,0.11977108796296296,0.44,263.0,21.0,12.52,259.0,0.9533418518518519,0.1729886111111111,0.3333333333333333,138.0,20.0,6.9,119.0,0.5483796296296296,0.1380787037037037,0.2],["Ayantika Mandal",330.0,22.0,15.0,330.0,0.3940488194444444,0.331708599537037,null,410.0,21.0,19.52,410.0,0.3699767939814815,0.09560931712962964,null,217.0,20.0,10.85,213.0,0.1574259722222222,0.05218253472222222,null],["Bakki Abhiram",58.0,22.0,2.64,57.0,0.5520713657407408,0.05952380787037037,null,330.0,21.0,15.71,328.0,0.33814560185185183,0.011027442129629628,1.0,180.0,20.0,9.0,166.0,0.1405272800925926,0.09084876157407407,null],["Bindu Pavani",0.0,22.0,0.0,0.0,null,null,null,226.0,21.0,10.76,217.0,0.17744175925925926,0.00810630787037037,null,164.0,20.0,8.2,147.0,0.06330782407407408,0.013715277777777778,0.0],["Biprodeep Choudhury",0.0,22.0,0.0,0.0,null,null,null,17.0,21.0,0.81,17.0,0.1076388888888889,null,null,0.0,20.0,0.0,0.0,null,null,null],["Bryan Christus Vasanth S",0.0,22.0,0.0,0.0,null,null,null,0.0,21.0,0.0,0.0,null,null,null,0.0,20.0,0.0,0.0,null,null,null],["Chetan Singh",590.0,22.0,26.82,465.0,0.27790024305555555,0.08746306712962963,1.0,784.0,21.0,37.33,587.0,0.35797212962962965,0.022642546296296296,0.9726027397260274,225.0,20.0,11.25,174.0,0.056038472222222226,0.004403796296296296,1.0],["Damini Gadoo",462.0,22.0,21.0,445.0,0.7288407638888889,0.05579710648148148,0.5045045045045045,393.0,21.0,18.71,387.0,0.4087660300925926,0.02408978009259259,0.46774193548387094,186.0,20.0,9.3,182.0,0.27153159722222225,0.0009829861111111111,0.5737704918032787],["David Pau",76.0,22.0,3.45,67.0,2.4446932060185183,0.8809178703703704,0.23076923076923078,20.0,21.0,0.95,17.0,2.9071759259259258,0.01,1.0,5.0,20.0,0.25,2.0,2.379861111111111,1.7486111111111111,null],["Deeptaman Ray",231.0,22.0,10.5,231.0,1.0663660416666667,0.10649968750000001,0.42857142857142855,259.0,21.0,12.33,254.0,0.6139244328703705,0.06901363425925926,0.42857142857142855,120.0,20.0,6.0,99.0,0.4567175462962963,0.1287573148148148,0.6],["Favia Baby",0.0,22.0,0.0,0.0,null,null,null,0.0,21.0,0.0,0.0,null,null,null,0.0,20.0,0.0,0.0,null,null,null],["Hari Krishna K",624.0,22.0,28.36,623.0,0.9956728240740741,0.09834706018518519,0.375,420.0,21.0,20.0,420.0,1.0091815509259259,0.19923303240740742,0.0,176.0,20.0,8.8,157.0,0.6068477546296296,0.1874568634259259,0.0],["Harish P",225.0,22.0,10.23,224.0,1.5621744791666667,0.1499486921296296,0.3157894736842105,365.0,21.0,17.38,364.0,0.5524191087962963,0.0876736111111111,0.4074074074074074,141.0,20.0,7.05,122.0,0.5512067361111112,0.12135869212962963,0.5],["Harleen Kaur",643.0,22.0,29.23,632.0,0.8547999652777778,0.005984849537037037,0.5460526315789473,498.0,21.0,23.71,493.0,0.22989597222222222,0.0007721759259259258,0.6041666666666666,157.0,20.0,7.85,155.0,0.20828436342592593,0.000717337962962963,0.5111111111111111],["Harsha Vadukkoot",559.0,22.0,25.41,511.0,0.5870947916666667,0.004553912037037038,0.5821917808219178,295.0,21.0,14.05,294.0,0.38253060185185184,0.0017857175925925927,0.5,89.0,20.0,4.45,88.0,0.17152777777777778,0.0008194444444444444,0.6428571428571429],["Joshua Caleb",243.0,22.0,11.05,243.0,1.136791261574074,0.13795318287037037,0.36,314.0,21.0,14.95,312.0,0.5246149421296297,0.08064393518518519,0.42857142857142855,140.0,20.0,7.0,125.0,0.33585069444444443,0.056262071759259256,0.7142857142857143],["Jyothi S",291.0,22.0,13.23,291.0,0.6646167476851852,0.3368773958333333,0.3333333333333333,257.0,21.0,12.24,257.0,0.35576902777777775,0.18063491898148148,null,0.0,20.0,0.0,0.0,null,null,null],["KV Deeksha",443.0,22.0,20.14,403.0,1.4627678819444445,0.005524629629629629,0.41975308641975306,337.0,21.0,16.05,336.0,0.6656940277777778,0.0009705439814814815,0.6235294117647059,96.0,20.0,4.8,92.0,0.31950417824074073,0.00073375,0.56],["Khusumith Veera",0.0,22.0,0.0,0.0,null,null,null,0.0,21.0,0.0,0.0,null,null,null,0.0,20.0,0.0,0.0,null,null,null],["Mohammad Sharique Nasim",342.0,22.0,15.55,342.0,0.7113019791666667,0.2569019328703704,0.3333333333333333,280.0,21.0,13.33,268.0,0.4887095138888889,0.1357349537037037,1.0,160.0,20.0,8.0,137.0,0.2746074884259259,0.041470405092592595,1.0],["Mohammad Toaib",439.0,22.0,19.95,439.0,1.0989986689814815,0.23167998842592594,0.3333333333333333,205.0,21.0,9.76,205.0,0.4350406481481482,0.047434641203703706,0.4,127.0,20.0,6.35,126.0,0.2674272453703704,0.035145949074074076,0.4444444444444444],["Mohammed Azhar",332.0,22.0,15.09,332.0,0.36600359953703704,0.09321278935185186,0.0,376.0,21.0,17.9,369.0,0.13619556712962963,0.00924383101851852,null,206.0,20.0,10.3,160.0,0.14057842592592593,0.09367612268518519,null],["Mohammed Ibrahim",0.0,22.0,0.0,0.0,null,null,null,0.0,21.0,0.0,0.0,null,null,null,0.0,20.0,0.0,0.0,null,null,null],["Mohammed Pasha",0.0,22.0,0.0,0.0,null,null,null,0.0,21.0,0.0,0.0,null,null,null,0.0,20.0,0.0,0.0,null,null,null],["Moin Khan",284.0,22.0,12.91,283.0,1.3467854282407408,0.004018668981481482,0.36507936507936506,0.0,21.0,0.0,0.0,null,null,null,0.0,20.0,0.0,0.0,null,null,null],["Neeraj Santosh",441.0,22.0,20.05,378.0,0.6671808680555555,0.5465277777777777,1.0,483.0,21.0,23.0,411.0,0.3029400925925926,0.13742646990740742,1.0,223.0,20.0,11.15,204.0,0.14620392361111112,0.011563310185185185,1.0],["Nihal Senapati",0.0,22.0,0.0,0.0,null,null,null,0.0,21.0,0.0,0.0,null,null,null,0.0,20.0,0.0,0.0,null,null,null],["Ninad Gautam",0.0,22.0,0.0,0.0,null,null,null,0.0,21.0,0.0,0.0,null,null,null,0.0,20.0,0.0,0.0,null,null,null],["Niranjana Lakshmi",505.0,22.0,22.95,428.0,0.15955265046296296,0.05364315972222222,1.0,616.0,21.0,29.33,557.0,0.12118305555555556,0.007074398148148147,0.9836065573770492,369.0,20.0,18.45,320.0,0.06870009259259259,0.011773993055555557,0.9777777777777777],["Pallavi Mondal",650.0,22.0,29.55,490.0,0.7771697800925925,0.0987382638888889,0.975,767.0,21.0,36.52,663.0,0.2934320601851852,0.0057963425925925925,0.8571428571428571,283.0,20.0,14.15,236.0,0.1373622800925926,0.00855769675925926,0.9333333333333333],["Parth Avinash",30.0,22.0,1.36,30.0,5.800787037037037,0.8156666666666668,null,3.0,21.0,0.14,3.0,3.2601851851851853,0.28888888888888886,null,0.0,20.0,0.0,0.0,null,null,null],["Pradeep Kumar",301.0,22.0,13.68,300.0,0.37675000000000003,0.38880023148148146,0.0,422.0,21.0,20.1,422.0,0.16098515046296297,0.014509884259259259,1.0,131.0,20.0,6.55,124.0,0.0955228125,0.006429212962962963,0.0],["Ravisha Choudari",164.0,22.0,7.45,143.0,0.5867817708333334,0.29268292824074077,1.0,558.0,21.0,26.57,471.0,0.29485500000000003,0.020422060185185185,1.0,263.0,20.0,13.15,205.0,0.11749530092592592,0.006590914351851852,0.9333333333333333],["Richa Kumari",303.0,22.0,13.77,303.0,0.5982123263888889,0.2507625231481482,1.0,378.0,21.0,18.0,368.0,0.19644663194444445,0.010409351851851852,0.5,236.0,20.0,11.8,213.0,0.20074267361111112,0.037467696759259254,0.0],["Rithisha jagan",709.0,22.0,32.23,708.0,1.6008268634259257,0.3888077199074074,0.0,400.0,21.0,19.05,399.0,1.3095934259259259,0.445979837962963,0.3333333333333333,187.0,20.0,9.35,166.0,0.6396207638888889,0.23722222222222222,1.0],["Shashwat Singh",0.0,22.0,0.0,0.0,null,null,null,0.0,21.0,0.0,0.0,null,null,null,0.0,20.0,0.0,0.0,null,null,null],["Shatabarta Chanda",149.0,22.0,6.77,144.0,1.175289351851852,0.001132037037037037,0.5581395348837209,382.0,21.0,18.19,369.0,0.4858051851851852,0.0025014930555555554,0.6173913043478261,234.0,20.0,11.7,223.0,0.2239397337962963,0.0007530092592592593,0.6842105263157895],["Sheikh Faisal",482.0,22.0,21.91,413.0,0.3317745833333333,0.2271057291666667,1.0,444.0,21.0,21.14,386.0,0.26579415509259263,0.009305555555555555,0.9583333333333334,162.0,20.0,8.1,144.0,0.18746623842592594,0.0032567013888888893,0.92],["Shruthi SP",602.0,22.0,27.36,470.0,0.1291388888888889,0.045653287037037034,1.0,762.0,21.0,36.29,605.0,0.06986471064814814,0.0243991087962963,0.984375,220.0,20.0,11.0,191.0,0.01753199074074074,0.001135150462962963,1.0],["Shubham Sinha",473.0,22.0,21.5,331.0,0.5858015393518519,0.4527052199074074,1.0,557.0,21.0,26.52,450.0,0.39929491898148145,0.03487777777777778,1.0,221.0,20.0,11.05,180.0,0.16554487268518517,0.005192546296296297,0.9333333333333333],["Sriparna De",712.0,22.0,32.36,646.0,2.1140003472222224,0.7981187962962963,0.0,594.0,21.0,28.29,563.0,1.1442474421296298,0.5278881944444445,0.42857142857142855,226.0,20.0,11.3,189.0,0.46642909722222226,0.18595583333333335,0.8888888888888888],["Syeda Tahseen",452.0,22.0,20.55,450.0,2.218346574074074,0.9023531712962963,0.0,0.0,21.0,0.0,0.0,null,null,null,0.0,20.0,0.0,0.0,null,null,null],["Uday Kumar Bugude",0.0,22.0,0.0,0.0,null,null,null,0.0,21.0,0.0,0.0,null,null,null,123.0,20.0,6.15,120.0,0.22436869212962965,0.0007781134259259259,0.5517241379310345],["Varun Rajpurohit",753.0,22.0,34.23,753.0,0.9247820601851852,0.08392391203703703,0.41304347826086957,425.0,21.0,20.24,422.0,0.7310726967592592,0.1190170949074074,0.5614035087719298,143.0,20.0,7.15,133.0,0.2702301273148148,0.07272159722222223,0.5],["Vivek Anbalagan",118.0,22.0,5.36,118.0,1.0280779166666667,0.1436037962962963,1.0,153.0,21.0,7.29,153.0,0.21520969907407406,0.017438275462962963,0.0,0.0,20.0,0.0,0.0,null,null,null],["Vivek N",249.0,22.0,11.32,242.0,0.9705221296296296,0.8488257523148148,null,525.0,21.0,25.0,509.0,0.13756127314814814,0.05409722222222222,1.0,298.0,20.0,14.9,295.0,0.07362759259259259,0.0407155787037037,null],["Yashashwini TN",584.0,22.0,26.55,485.0,0.30408997685185185,0.2930817592592592,0.9361702127659575,605.0,21.0,28.81,493.0,0.24375278935185188,0.007792662037037036,0.9473684210526315,301.0,20.0,15.05,222.0,0.12427752314814815,0.007070706018518519,0.9259259259259259],["Yashaswini Nagaraj",497.0,22.0,22.59,495.0,2.6596338425925925,1.301388888888889,1.0,327.0,21.0,15.57,325.0,1.501408125,0.7284293518518519,0.5,80.0,20.0,4.0,79.0,0.9049665972222223,0.4005268171296296,null],["mohammad amjad",177.0,22.0,8.05,155.0,0.8319975231481481,0.18306100694444444,1.0,521.0,21.0,24.81,451.0,0.2979379861111111,0.015851041666666666,1.0,191.0,20.0,9.55,163.0,0.07740091435185185,0.005825613425925926,0.8888888888888888],["sambhavi sanchita",489.0,22.0,22.23,397.0,0.22408436342592591,0.06676311342592592,0.9375,629.0,21.0,29.95,546.0,0.15402979166666667,0.04042008101851852,0.975609756097561,108.0,20.0,5.4,91.0,0.07790609953703705,0.003420787037037037,1.0],["sangeetha v",487.0,22.0,22.14,405.0,0.5260593171296296,0.09685105324074075,0.9574468085106383,649.0,21.0,30.9,533.0,0.4381829398148148,0.04799896990740741,0.9655172413793104,202.0,20.0,10.1,166.0,0.2300399189814815,0.004952835648148148,1.0],["swetha kotam",605.0,22.0,27.5,601.0,2.5857910416666665,1.0147713194444443,0.0,561.0,21.0,26.71,561.0,1.1322662847222222,0.5867714004629629,0.4,160.0,20.0,8.0,147.0,0.47713494212962965,0.29388327546296295,null],[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]],"openCases":[["OPEN / PENDING CASES \u2014 122 records",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],["Case Number","Subject","Case Owner","Student Lead ID","Country","Status","Date Opened","Solved Date","First Response Time","ART","L1 Disposition","L2 Disposition","L3 Disposition","Call ID","CSAT Rating","Case Origin","FRT (mins)"],[2343775.0,"Incoming Call From 09884757222","Yashashwini TN",null,null,"New","2026-06-11T16:45:00",null,null,null,null,null,null,"HYD12-T15-1781176469.68288",null,"voice",null],[2343773.0,"WhatsApp Bot Ticket : ffe1254a-caf8-497a-9076-77c31ef9195b-tv3vaqm4.","KV Deeksha","ffe1254a-caf8-497a-9076-77c31ef9195b-tv3vaqm4","IN","New","2026-06-11T16:44:00",null,"2026-06-11T16:45:00",null,null,null,null,null,null,"chatbot",0.0006944444444444445],[2343767.0,"Re: Attention Required - Bhanzu Payment Failed","Chetan Singh","00QJ3000005APhYMAW00QJ3000005APhYMAW-zxNhZwGG","AE","New","2026-06-11T16:43:00",null,null,null,null,null,null,null,null,"Email",null],[2343764.0,"Incoming Call From 09810085568","Shubham Sinha",null,null,"New","2026-06-11T16:41:00",null,null,null,null,null,null,"HYD12-T15-1781176278.67672","I am satisfied","voice",null],[2343750.0,"BZREF: Uninformed Cancellations, No updates when classes are cancelled","Sriparna De","00qfu00000ctrupear00qfu00000ctrupear-8w_5aaej","AE","New","2026-06-11T16:38:00",null,null,null,null,null,null,null,null,"Referral Manual Form",null],[2343717.0,"Incoming Call From 09866995151","Yashashwini TN","750da18f-4a73-48e7-b927-78abc4c4521f-rrz_aq1d","IN","New","2026-06-11T16:26:00",null,null,null,null,null,null,"HYD12-T15-1781175345.64381",null,"voice",null],[2343710.0,"BZREF: Batch Change Issue, Incorrect or unclear fee deductions","Sriparna De","1cadda38-9395-4fea-8ec8-6cf872e12aaa-a7ajaahg","IN","New","2026-06-11T16:23:00",null,null,null,null,null,null,null,null,"Referral Manual Form",null],[2343704.0,"RE: BZ: Refund Request On 6-5-2026","Sriparna De","7a92100d-428c-42ff-bd27-be707c2dea4a-rd3waqo1","IN","Open","2026-06-11T16:20:00",null,null,null,null,null,null,1778050177.47421,null,"Email",null],[2343700.0,"WhatsApp Bot Ticket : 00Q5i00000PeFjsEAF00Q5i00000PeFjsEAF-mahi-patel.","KV Deeksha","00Q5i00000PeFjsEAF00Q5i00000PeFjsEAF-mahi-patel","AU","Open","2026-06-11T16:18:00","2026-06-11T16:44:00","2026-06-11T16:19:00",0.018055555555555554,"Interface Related","Unable to Login to SD","OTP not received",null,null,"chatbot",0.0006944444444444445],[2343680.0,"WhatsApp Bot Ticket : 7a92100d-428c-42ff-bd27-be707c2dea4a-rd3waqo1.","Uday Kumar Bugude","7a92100d-428c-42ff-bd27-be707c2dea4a-rd3waqo1","IN","New","2026-06-11T16:13:00",null,"2026-06-11T16:15:00",null,"New Refund Request","Sales Misrepresentation","Case Forwarded to GRT",null,null,"chatbot",0.001388888888888889],[2343677.0,"BZREF: Batch Change Issue, Incorrect or unclear fee deductions","Hari Krishna K","3a868e20-e3e2-42d4-a1a1-ca9b0df26e70-wfauaamz","IN","New","2026-06-11T16:12:00",null,"2026-06-11T16:12:00",null,null,null,null,null,null,"Referral Manual Form",0.0],[2343657.0,"Call related queries","Hari Krishna K","e92e1596-7fed-4ed1-a06d-67781f9f559b-jzhaaq4n","IN","New","2026-06-11T16:05:00",null,"2026-06-11T16:06:00",null,"Interface Related","Unable to Join the Class","Maverick Audio / Video Issues",null,null,"CLM-Tool",0.0006944444444444445],[2343639.0,"BZREF: Poor Teacher Network,  Affects session flow and interaction","Hari Krishna K","0ae37976-a96b-4311-86ae-3779260f6c2a-qyu2aqoc","IN","Pending","2026-06-11T15:56:00",null,"2026-06-11T15:57:00",null,"Feedback on Trainer","Unequal attention among students - Trainer Feedback","Feedback Shared Trainer",null,null,"Referral Manual Form",0.0006944444444444445],[2343560.0,"Missed Call Ticket From +61470553177","Shubham Sinha",null,null,"New","2026-06-11T15:26:00",null,null,null,null,null,null,"HYD12-T15-1781171761.54394",null,"voice",null],[2343537.0,"Re: Bhanzu | Action Needed: Surface Area and Volume of a Cuboid Quiz is pending. Complete before the next class.","Niranjana Lakshmi","435a510f-980a-4557-a600-4feef2542577-0brcaa8f","NZ","New","2026-06-11T15:18:00",null,"2026-06-11T15:35:00",null,null,null,null,null,null,"Email",0.011805555555555555],[2343532.0,"Need help on my subscription","Shubham Sinha",null,null,"New","2026-06-11T15:16:00",null,"2026-06-11T15:20:00",null,null,null,null,null,null,"Email",0.002777777777777778],[2343524.0,"Raised by Trainer: Student/Parent Behaviour Concern","Rithisha jagan","00qj3000007bkz7mac00qj3000007bkz7mac-hnofaajn","AU","New","2026-06-11T15:14:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2343474.0,"BZREF: Batch Change Issue, Incorrect or unclear fee deductions","Sriparna De","e1e7715c-6daa-4255-b041-0f1e269a68ab-l2uaagrs","IN","New","2026-06-11T15:00:00",null,null,null,null,null,null,null,null,"Referral Manual Form",null],[2343452.0,"RE: No reply for batch information","Sriparna De","03695959-2583-4701-9836-935a9017b26f-b5xtaqib","AE","Open","2026-06-11T14:53:00",null,null,null,null,null,null,null,null,"Email",null],[2343433.0,"Request for Course Discontinuation and Fee Refund","sangeetha v","30806693-e32e-4e6a-a471-dcf139a8f8e4-_uk-aqp1","IN","Pending","2026-06-11T14:46:00",null,"2026-06-11T14:54:00",null,"New Refund Request","Child not interested","Refund Retained By CS",null,null,"Email",0.005555555555555556],[2343314.0,"Call related queries","Sriparna De","50742464-6dba-4f83-a7a8-cdaba27484c0-2q_taqd9","IN","New","2026-06-11T13:56:00",null,null,null,null,null,null,null,null,"CLM-Tool",null],[2343190.0,"Raised by Trainer: Maverick Concern","Hari Krishna K","00qj3000006oozqmaw00qj3000006oozqmaw-di2fzwfu","NZ","Pending","2026-06-11T13:04:00",null,"2026-06-11T13:54:00",null,"Interface Related","Query Known - Insufficient Information",null,null,null,"Trainer Dashboard 2.0",0.034722222222222224],[2343176.0,"BZREF: Uninformed Cancellations, No updates when classes are cancelled","Hari Krishna K","03cbf4a3-f5d6-4a5a-9af2-56f735ac4e10-8hqlaare","AU","Pending","2026-06-11T13:01:00",null,"2026-06-11T13:04:00",null,"Class Cancellations Related","Multiple class cancellation","Trainer Planned Leave",null,null,"Referral Manual Form",0.0020833333333333333],[2343139.0,"Raised by Trainer: Parent Callback Request","Rithisha jagan","c3436990-7ab7-49b8-9dd1-21c664bcc20e-wi57aav2","US","New","2026-06-11T12:46:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2343126.0,"Resume batch for a future date","Sriparna De","501f1f86-e9d6-4871-9840-78c8906bf689-ny0haqpb","IN","New","2026-06-11T12:43:00",null,null,null,null,null,null,null,null,"CLM-Tool",null],[2342981.0,"Unable to login already registered","Rithisha jagan","4dfc21fe-2f3e-4051-9e3a-b682da959133-ka7lzwsd","IN","New","2026-06-11T11:59:00",null,"2026-06-11T12:11:00",null,null,null,null,null,null,"CLM-Tool",0.008333333333333333],[2342973.0,"RE: BZ: Refund Request On 25-5-2026","Hari Krishna K","671372de-0ca2-45d4-9959-eebe20a31898-fybxaqh1","NZ","Open","2026-06-11T11:56:00","2026-06-11T13:41:00","2026-06-11T12:03:00",0.07291666666666667,"Refund Processing Updates","Refund Rejected - Customer seeking clarification","Customer Aligned",null,null,"CLM-Tool",0.004861111111111111],[2342937.0,"Contact info Update email-id/number change","Sriparna De","e277978f-edfb-4997-9232-bfe9ed7c5086-admfzwwt","IN","Pending","2026-06-11T11:35:00",null,"2026-06-11T13:56:00",null,"Interface Related","Change contact details on dashboard","Customer Navigation Issue",null,null,"CLM-Tool",0.09791666666666667],[2342906.0,"RE: Re: Reminder: Upcoming Auto Payment in 24 Hours","Sriparna De","ed0d28c2-2125-4a27-a41e-29599944ba79-ed29aqdq","SA","Open","2026-06-11T11:20:00",null,"2026-06-11T11:28:00",null,null,null,null,null,null,"Email",0.005555555555555556],[2342896.0,"RE: Incoming Call From +971589810145","Sriparna De","90054780-067f-4bc2-859b-359346296759-oltkZw3w","AE","Open","2026-06-11T11:15:00","2026-06-11T11:40:00","2026-06-11T11:27:00",0.017361111111111112,"Refund Processing Updates","Refund Under Processing - Status Check","Details Shared By CS","HYD12-T15-1780905916.33900",null,"Email",0.008333333333333333],[2342848.0,"WhatsApp Bot Ticket : cca716cf-5a24-415c-9544-78ea93cc3fb6-SplhZwHF.","Harleen Kaur","cca716cf-5a24-415c-9544-78ea93cc3fb6-SplhZwHF","AU","Pending","2026-06-11T10:39:00","2026-06-11T12:14:00","2026-06-11T10:39:00",0.06597222222222222,"Batch Pause Related","Batch Resume After Pause","Batch Resumed",null,null,"chatbot",0.0],[2342731.0,"Raised by Trainer: Parent Callback Request","Deeptaman Ray","a1e0b254-3e13-4e49-b40f-3b2a50016890-x_hozwtb","US","New","2026-06-11T07:58:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2342727.0,"Raised by Trainer: Parent Callback Request","Deeptaman Ray","f31afaa6-a018-4e0f-9ac5-4490f0b73569-7ttcaa0b","CA","New","2026-06-11T07:53:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2342710.0,"Raised by Trainer: Parent Callback Request","Deeptaman Ray","5cde4cd3-dd1c-4bb3-8462-075514fe82ee-xgnkaazj","US","New","2026-06-11T07:23:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2342653.0,"WhatsApp Bot Ticket : 85c917e4-0d59-4306-9163-6f0796286224-_fshag0u.","Abhishek Banerjee","85c917e4-0d59-4306-9163-6f0796286224-_fshag0u","US","New","2026-06-11T06:59:00",null,null,null,null,null,null,null,null,"chatbot",null],[2342555.0,"Batch change request received from customer","Mohammad Sharique Nasim","31c0bbff-6f1b-439e-a212-b73d0a048fa7-czcdaah3","US","New","2026-06-11T06:16:00",null,"2026-06-11T06:18:00",null,null,null,null,null,null,"CLM-Tool",0.001388888888888889],[2342498.0,"Raised by Trainer: Other Concern","Hari Krishna K","b5c9f82f-c123-44ce-a297-b26c616d5665-jdjhaq6h","US","Open","2026-06-11T06:09:00",null,"2026-06-11T16:10:00",null,null,null,null,null,null,"Trainer Dashboard 2.0",0.4173611111111111],[2342497.0,"Raised by Trainer: Grade Mismatch","Abhishek Banerjee","84da33be-6ffc-49ca-9129-a4e545c92bc6-lo0iagbv","US","New","2026-06-11T06:07:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2342489.0,"Class Cancellations","Harish P","b9ba5658-4547-4eab-a363-d3fbd3e165b4-wlosaq34","US","Pending","2026-06-11T06:04:00",null,"2026-06-11T06:06:00",null,"Miscellaneous","Insufficient details - Chat/ Email",null,"CQfLRHscSDeXZjwrEV0tQw",null,"voice",null],[2342478.0,"Batch change request received from customer","Abhishek Banerjee","e71b0f6d-a614-4949-813d-1c18e5cb0fdf-ihqiaqbz","US","New","2026-06-11T05:57:00",null,null,null,null,null,null,null,null,"CLM-Tool",null],[2342475.0,"Raised by Trainer: No Show/Penalty Query","Sriparna De","d3028201-ad15-4b0c-a3de-1911461f88dc-t7a8aqcr","US","Open","2026-06-11T05:53:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2342360.0,"Raised by Trainer: Parent Callback Request","Joshua Caleb","c60ed736-3c1a-438d-b527-293c835f3013-vkwkaaij","US","Pending","2026-06-11T05:16:00",null,"2026-06-11T05:59:00",null,"Batch Change Related","Query Known - Insufficient Information",null,null,null,"Trainer Dashboard 2.0",0.029861111111111113],[2342343.0,"Raised by Trainer: Parent Callback Request","Anurag Ramesh","c52717e3-2198-4237-98fe-a61d4ed8f115-mnujaaeb","US","Pending","2026-06-11T05:16:00",null,"2026-06-11T06:24:00",null,"Additional Sessions Requested","Student Missed Classes","Session Not Required - CE Policy explained",null,null,"Trainer Dashboard 2.0",0.04722222222222222],[2342305.0,"Raised by Trainer: Maverick Concern","Hari Krishna K","110b5027-792d-4e69-b07b-97e70b75cb2c-98ocaa2m","CA","Open","2026-06-11T05:12:00",null,"2026-06-11T16:23:00",null,null,null,null,null,null,"Trainer Dashboard 2.0",0.46597222222222223],[2342299.0,"WhatsApp Bot Ticket : 8c75b4d8-f608-454b-a707-8f1ea06fec74-_1p_aqnj.","Mohammed Azhar","8c75b4d8-f608-454b-a707-8f1ea06fec74-_1p_aqnj","CA","New","2026-06-11T05:10:00",null,null,null,null,null,null,null,null,"chatbot",null],[2342286.0,"Raised by Trainer: Student Dashboard/Parent App Issue","Deeptaman Ray","d51e5010-3db5-4547-aef3-792e065048b3-dpypaqxp","US","Pending","2026-06-11T05:07:00",null,"2026-06-11T06:23:00",null,"Interface Related","Query Known - Insufficient Information",null,null,null,"Trainer Dashboard 2.0",0.05277777777777778],[2342278.0,"RE: Class Schedule Change - Summer Hours Vacation","Joshua Caleb","0ce5dfc2-4581-4041-bb7b-2617f7a70282-wlbfaao6","US","Open","2026-06-11T05:06:00",null,"2026-06-11T06:35:00",null,"Batch Pause Related","Query Known - Insufficient Information",null,null,null,"Email",0.06180555555555556],[2342245.0,"Raised by Trainer: Other Parent concerns","Anurag Ramesh","494de090-904d-4507-a993-10975bf07fa7-agteaqyl","US","Pending","2026-06-11T04:56:00",null,"2026-06-11T06:18:00",null,"Student Feedback - From Trainer","Query Known - Insufficient Information",null,null,null,"Trainer Dashboard 2.0",0.05694444444444444],[2342226.0,"class related query","Mohammed Azhar","f9f44f3a-df28-4d49-9f11-bb137fe73891-gi0vaqce","US","New","2026-06-11T04:47:00",null,null,null,null,null,null,"L9jnyuV6RyiuaePeu2IcQA",null,"voice",null],[2342222.0,"Raised by Trainer: Pace Mismatch","Mohammed Azhar","c7f3ce3b-2575-4335-98ca-068fc4757df6-qxf9aqfo","CA","New","2026-06-11T04:46:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2342209.0,"Raised by Trainer: Maverick Concern","Harish P","0532482d-080f-4120-b321-0c30a876b564-onc_aaih","US","Pending","2026-06-11T04:41:00",null,"2026-06-11T05:47:00",null,"Interface Related","Google Classroom Related","Requests For Class Code / Login",null,null,"Trainer Dashboard 2.0",0.04583333333333333],[2342163.0,"Raised by Trainer: Catch-Up/Revision Session Request","Mohammed Azhar","7bd78fb7-26d9-4182-b7d5-dc71a7da2bd1-rxr_aqcy","CA","New","2026-06-11T04:20:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2342074.0,"Raised by Trainer: Maverick Concern","Sriparna De","11400227-1f56-4bc1-b0d2-12eb2901ff4b-fakbaarx","US","Open","2026-06-11T04:12:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2342064.0,"WhatsApp Bot Ticket : 19948b06-1eb0-4f89-a9ae-347016e9aca5-laltaqzh.","Bakki Abhiram","19948b06-1eb0-4f89-a9ae-347016e9aca5-laltaqzh","US","Pending","2026-06-11T04:10:00",null,"2026-06-11T06:41:00",null,"Payment Related","EMI/instalment clarification",null,null,null,"chatbot",0.10486111111111111],[2342023.0,"WhatsApp Bot Ticket : 723f2692-407f-47f3-bb0b-1d74437e64fb-vxNkZwIh.","Bakki Abhiram","723f2692-407f-47f3-bb0b-1d74437e64fb-vxNkZwIh","US","New","2026-06-11T03:56:00",null,null,null,null,null,null,null,null,"chatbot",null],[2341901.0,"WhatsApp Bot Ticket : ed499ac5-6596-425f-a748-b9438fc7779a-dwgfaqb8.","Bakki Abhiram","ed499ac5-6596-425f-a748-b9438fc7779a-dwgfaqb8","CA","New","2026-06-11T03:13:00",null,null,null,null,null,null,null,null,"chatbot",null],[2341884.0,"WhatsApp Bot Ticket : 0388787a-2381-40e5-a209-5ed376676a28-qmdtaaix.","Varun Rajpurohit","0388787a-2381-40e5-a209-5ed376676a28-qmdtaaix","US","Open","2026-06-11T03:09:00",null,"2026-06-11T03:09:00",null,"Batch Pause Related","Batch Resume After Pause","Batch Resumed",null,null,"chatbot",0.0],[2341785.0,"WhatsApp Bot Ticket : cc3a08f3-e864-4a4c-b269-2b6be4bd9b0b-dhruvi.","Joshua Caleb","cc3a08f3-e864-4a4c-b269-2b6be4bd9b0b-dhruvi","US","Pending","2026-06-11T02:26:00",null,"2026-06-11T02:27:00",null,"Batch Allocation Related","Query Known - Insufficient Information",null,null,null,"chatbot",0.0006944444444444445],[2341783.0,"Incoming Call From 14049182324","Abhishek Banerjee","ad97bcec-6623-4034-bf89-2632deb7504a-zoeuagyg","US","New","2026-06-11T02:26:00",null,null,null,null,null,null,"tsoszNPpRBK5-n5jC3RUPA",null,"voice",null],[2341732.0,"Raised by Trainer: Grade Mismatch","Joshua Caleb","86097e8f-7f8a-4bd4-8dcc-7bb6e5f95f2c-vkajaqyi","US","Pending","2026-06-11T02:02:00",null,"2026-06-11T03:05:00",null,"Batch Allocation Related","Query Known - Insufficient Information",null,null,null,"Trainer Dashboard 2.0",0.04375],[2341723.0,"WhatsApp Bot Ticket : 9591d919-e2ad-41d4-8628-8c47f20fe51a-lhwqaqwi.","Bakki Abhiram","9591d919-e2ad-41d4-8628-8c47f20fe51a-lhwqaqwi","CA","New","2026-06-11T01:55:00",null,null,null,null,null,null,null,null,"chatbot",null],[2341720.0,"Request for refund","Abhishek Banerjee","151d8b4a-554b-4dd5-a094-9a17748a7df9-ddjmaasy","GB","New","2026-06-11T01:52:00",null,"2026-06-11T01:54:00",null,null,null,null,null,null,"Email",0.001388888888888889],[2341718.0,"Raised by Trainer: Parent Callback Request","Abhishek Banerjee","8d79aba1-f50c-4cf6-8db9-0198994b6643-mra9aqvt","CA","New","2026-06-11T01:52:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2341712.0,"credit details","Abhishek Banerjee","690544e5-7ac7-4abe-b195-a4a61c6ef54b-jjzyaa7j","US","New","2026-06-11T01:46:00",null,null,null,null,null,null,"NsJ3S4EvSVeHDBJDc0AvyQ",null,"voice",null],[2341647.0,"Cancel my son admission","Vivek N","00Q5i00000KOhXCEA100Q5i00000KOhXCEA1-dummy-contact",null,"Open","2026-06-11T01:09:00","2026-06-11T01:27:00","2026-06-11T01:11:00",0.0125,"Miscellaneous","Query Known - Insufficient Information",null,null,null,"Email",0.001388888888888889],[2341613.0,"RP US session recording related","Mohammed Azhar","aa2db094-ead5-49f5-b832-5e35f8c916af-xtunagnj","US","New","2026-06-11T00:55:00",null,null,null,null,null,null,"UEv8LH14RfariRD7lhUrHQ",null,"voice",null],[2341499.0,"WhatsApp Bot Ticket : fe54d40d-39e3-4d3e-baa4-858f218befb8-ww4dagvd.","Mohammed Azhar","fe54d40d-39e3-4d3e-baa4-858f218befb8-ww4dagvd","US","New","2026-06-11T00:14:00",null,null,null,null,null,null,null,null,"chatbot",null],[2341447.0,"Raised by Trainer: Other Concern","Sriparna De","b9836285-b386-409c-a9cb-7b6d16779343-nraaaquv","AE","Open","2026-06-10T23:50:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2341298.0,"Missed Call Ticket - RP Query","Bakki Abhiram","ad97bcec-6623-4034-bf89-2632deb7504a-zoeuagyg","US","New","2026-06-10T22:56:00",null,"2026-06-10T23:09:00",null,null,null,null,"lUc8ZAO6Ta2GvOo9K2TySw",null,"voice",null],[2341225.0,"WhatsApp Bot Ticket : ed0d28c2-2125-4a27-a41e-29599944ba79-ed29aqdq.","Anurag Ramesh","ed0d28c2-2125-4a27-a41e-29599944ba79-ed29aqdq","SA","Open","2026-06-10T22:21:00",null,"2026-06-10T22:23:00",null,"Credits / Attendance","Details on credits remaining / clarification on policy",null,null,null,"chatbot",0.001388888888888889],[2341108.0,"WhatsApp Bot Ticket : Phone Number - 966540254174.","Varun Rajpurohit","916eb532-f008-4922-9947-3fd7048143f2-kq4lageu","SA","Open","2026-06-10T21:55:00","2026-06-10T23:05:00","2026-06-10T21:55:00",0.04861111111111111,"Welcome Call Related","WC Ticket Created - Call Not Initiated","Transfer to WC",null,null,"chatbot",0.0],[2341099.0,"Raised by Trainer: Time Window Change Request","Sriparna De","4e8d2656-285e-483b-9b3e-d75f0cdebc26-shaurya-jaimin-shah","AE","New","2026-06-10T21:51:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2341040.0,"Re: Reminder! Your session for today has started","Richa Kumari","082ce837-afe4-4e35-b1c4-1359e7b1c731-zlbbaq2z","IN","Open","2026-06-10T21:28:00","2026-06-11T03:38:00","2026-06-10T21:38:00",0.2569444444444444,"Interface Related","Unable to Join the Class","Resolved Through Basic Troubleshooting",null,null,"Email",0.006944444444444444],[2341030.0,"Raised by Trainer: Parent/Student Batch Change Request","Deeptaman Ray","efae4f74-9972-41ec-9edc-298a3568a59f-1tyjaakd","AU","Pending","2026-06-10T21:25:00",null,"2026-06-11T06:41:00",null,"Batch Change Related","Query Known - Insufficient Information",null,null,null,"Trainer Dashboard 2.0",0.3861111111111111],[2341022.0,"WhatsApp Bot Ticket : c8234aee-a6cf-4103-a421-09a051d7148f-rhosaazh.","Bakki Abhiram","c8234aee-a6cf-4103-a421-09a051d7148f-rhosaazh","US","New","2026-06-10T21:22:00",null,null,null,null,null,null,null,null,"chatbot",null],[2341016.0,"Trainer change request received from customer","Joshua Caleb","137a7aef-fd8c-472e-a794-349e01083582-vjjbaqrx","AE","Pending","2026-06-10T21:17:00",null,"2026-06-10T22:45:00",null,"Student Feedback - From Trainer","Query Known - Insufficient Information",null,null,null,"CLM-Tool",0.06111111111111111],[2340960.0,"Class Timings change request","sangeetha v","cb746bbc-b77d-42e8-bf8b-59b37d1f0c34-3zi4zwcw","IN","Pending","2026-06-10T21:16:00",null,"2026-06-10T21:20:00",null,"Batch Change Related","Student Does Not Have Time","Batch Change Retained",null,null,"Email",0.002777777777777778],[2340938.0,"Raised by Trainer: Other Quiz related issue","Sriparna De","44ce18b6-96cf-4bce-a75c-3cf35a2d71e4-65xsaamo","OM","Open","2026-06-10T21:15:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2340911.0,"Hi","Richa Kumari","95001883-2a20-4c20-837a-40aac0311116-4rq1aan0","AE","Open","2026-06-10T21:07:00","2026-06-11T02:33:00","2026-06-10T21:08:00",0.2263888888888889,"Program Related","Course and Schedule Details",null,null,null,"Email",0.0006944444444444445],[2340885.0,"Raised by Trainer: Other Concern","Hari Krishna K","c08d8c14-670e-4ecd-a15e-186688b986dd-6ggraafy","GB","Pending","2026-06-10T20:55:00",null,"2026-06-11T13:27:00",null,"Batch Change Related","Query Known - Insufficient Information",null,null,null,"Trainer Dashboard 2.0",0.6888888888888889],[2340656.0,"Trainer concern","swetha kotam","ecb94653-c47c-4b39-8539-d12cb4761444-2idsaqji","IN","New","2026-06-10T19:27:00",null,null,null,null,null,null,null,null,"Child Case",null],[2340530.0,"Call related queries","Harish P","dea80acb-f908-4f70-a13d-a58a9183da9a-0ctbaqnp","AU","Pending","2026-06-10T19:03:00",null,"2026-06-10T19:22:00",null,"Feedback on Trainer","Query Known - Insufficient Information",null,null,null,"CLM-Tool",0.013194444444444444],[2340516.0,"Call related queries","Deeptaman Ray","fbf47d65-5d6a-4ee4-af2c-dfb8d3212166-7c6zaqbm","US","Pending","2026-06-10T18:52:00",null,"2026-06-10T18:56:00",null,"Miscellaneous","Query Known - Insufficient Information",null,null,null,"CLM-Tool",0.002777777777777778],[2340505.0,"Schedule a session for the customer.","swetha kotam","145d7987-3720-4cd1-80f8-8b25ee68142f-jo-archith-sakhamuri","GB","Pending","2026-06-10T18:50:00",null,"2026-06-10T19:00:00",null,"Additional Sessions Requested","Doubt Clearing session - Parent requested","Session Arranged",null,null,"CLM-Tool",0.006944444444444444],[2340454.0,"Resume batch for a future date","swetha kotam","9dc095c5-762c-449d-b59d-cdac3fdc646b-wou4zwbz","NZ","Pending","2026-06-10T18:31:00",null,null,null,"Batch Pause Related","Batch Resume After Pause","Pause Retained",null,null,"CLM-Tool",null],[2339628.0,"Raised by Trainer: Parent/Student Batch Change Request","Sriparna De","00q5i00000gjph5eag00q5i00000gjph5eag-siv8aqxs","AU","Open","2026-06-10T15:04:00","2026-06-11T15:47:00","2026-06-11T12:06:00","1900-01-01T00:43:00","Batch Change Related","Pace Mismatch - Requested by parent","Batch Change Retained",null,null,"Trainer Dashboard 2.0",0.8763888888888889],[2339606.0,"Raised by Trainer: Pace Mismatch","swetha kotam","00QJ3000002VlLjMAK00QJ3000002VlLjMAK-shiv-waghole","AU","Pending","2026-06-10T14:52:00",null,null,null,"Program Related","Course and Schedule Details",null,null,null,"Trainer Dashboard 2.0",null],[2339589.0,"BZREF: Refund Delays, Unresolved or delayed refund processes","swetha kotam","00e375e0-1bc6-4fe5-ac54-45f1b86d5442-i3elaqaw","AU","Pending","2026-06-10T14:37:00",null,null,null,"New Refund Request","Query Known - Insufficient Information",null,null,null,"Referral Manual Form",null],[2339503.0,"Raised by Trainer: Other Concern","Deeptaman Ray","bc55c41f-f40e-4306-be64-afd7dca108b3-d8azaqtl","AU","Pending","2026-06-10T13:59:00",null,"2026-06-10T23:13:00",null,"Interface Related","Unable to Login to SD","Password Reset",null,null,"Trainer Dashboard 2.0",0.38472222222222224],[2339490.0,"Raised by Trainer: Pace Mismatch","swetha kotam","4b7f7ee7-4c71-4361-bb15-d3ae63ed535d-drhlaqal","AU","Pending","2026-06-10T13:55:00",null,null,null,"Student Feedback - From Trainer","Student is distracted / not attentive during the class","Feedback shared with the parent",null,null,"Trainer Dashboard 2.0",null],[2339483.0,"Raised by Trainer: Other Concern","swetha kotam","557197e7-e80c-4ed7-b5c9-587276eb8f03-dpt6zwcb","AU","Pending","2026-06-10T13:53:00",null,null,null,"Student Feedback - From Trainer","Student is distracted / not attentive during the class","Feedback shared with the parent",null,null,"Trainer Dashboard 2.0",null],[2339368.0,"BZREF: Batch Change Issue, Incorrect or unclear fee deductions","swetha kotam","00q5i00000q1emqeaj00q5i00000q1emqeaj-uzauaqjn","NZ","Pending","2026-06-10T13:10:00",null,"2026-06-11T13:00:00",null,"Batch Change Related","Grade Mismatch","Batch Change Retained",null,null,"Referral Manual Form",0.9930555555555556],[2339299.0,"Raised by Trainer: Pace Mismatch","swetha kotam","5c00be45-0a5b-4686-967e-d1b825b02b89-mohammed-samar-taher","NZ","Pending","2026-06-10T12:47:00",null,null,null,"Student Feedback - From Trainer","Student is distracted / not attentive during the class","Feedback shared with the parent",null,null,"Trainer Dashboard 2.0",null],[2338988.0,"Re: Batch Pause Expiry Reminder","Abhishek Banerjee","22c53dc0-4c19-4365-b3e6-00b06cd79442-7vckaal7","US","Pending","2026-06-10T08:42:00",null,"2026-06-10T08:43:00",null,"Batch Pause Related","Query Known - Insufficient Information",null,null,null,"Email",0.0006944444444444445],[2338986.0,"Fwd: Bhanzu - Imp Update Regarding your Child\u2019s Classes","Abhishek Banerjee","303d1c55-6082-4c45-8221-1855df241996-2u6caai3","US","New","2026-06-10T08:38:00",null,"2026-06-10T08:44:00",null,null,null,null,null,null,"Email",0.004166666666666667],[2338920.0,"Incoming Call From 15015089003","Mohammad Sharique Nasim","00q5i00000y8w4keav00q5i00000y8w4keav-m0kuaavb","US","Pending","2026-06-10T07:33:00",null,null,null,"Interface Related","Brain Gym Related","Resolved Through Basic Troubleshooting","LDcCsOzwSF66KMN321mFPw",null,"voice",null],[2338913.0,"Hi","Abhishek Banerjee","1001fdea-7146-4172-a976-52b58b66d70b-dDZkZwSb","US","New","2026-06-10T07:28:00",null,"2026-06-10T07:41:00",null,null,null,null,null,null,"Email",0.009027777777777777],[2338810.0,"Raised by Trainer: Parent Callback Request","Abhishek Banerjee","ca430263-6620-455f-9d92-73b3e6daa3cd-crmiaga1","CA","New","2026-06-10T06:52:00",null,null,null,null,null,null,null,null,"Trainer Dashboard 2.0",null],[2338313.0,"Catch-up Sessions for missed classes related","Bakki Abhiram","f8aa3c7d-82e3-4315-82c7-138b2a54d5c9-w89zaquh","US","New","2026-06-10T04:59:00",null,null,null,null,null,null,"MeJVnIIuRDC6ctiRFMMvWw",null,"voice",null],[2338108.0,"WhatsApp Bot Ticket : 7390b81d-5b9c-4bde-8293-f85b0a48d0c1-t7nmaana.","Deeptaman Ray","7390b81d-5b9c-4bde-8293-f85b0a48d0c1-t7nmaana","NZ","Open","2026-06-10T04:15:00","2026-06-11T06:48:00","2026-06-10T04:16:00","1900-01-01T02:33:00","Program Related","New Renewal request","Ticket Raised to Renewals",null,"I am not satisfied","chatbot",0.0006944444444444445],[2338048.0,"batch change","Richa Kumari","606be4d0-cb42-49e3-97c4-5ea4f66b3d69-goikags9","US","Pending","2026-06-10T03:56:00",null,null,null,"Batch Change Related","Student has extra activities","Batch Change Retained","M7WdyVdUQFChWjFVZiPXUA",null,"voice",null],[2337690.0,"Grade upgrade RP query","Bakki Abhiram","b6e8df78-0830-48a2-a8d6-d7a77de56b8b-iwegagxs","US","New","2026-06-10T01:42:00",null,null,null,null,null,null,"eMvxcmgkSo-S14WrwcpxPg",null,"voice",null],[2337295.0,"WhatsApp Bot Ticket : 42187c2d-46d6-4cc5-9b05-8246680fae37-ayaan-hasan.","Anurag Ramesh","42187c2d-46d6-4cc5-9b05-8246680fae37-ayaan-hasan","AE","Pending","2026-06-09T23:31:00","2026-06-10T00:02:00","2026-06-09T23:32:00",0.021527777777777778,"Miscellaneous","Insufficient details - Chat/ Email",null,null,"I am not satisfied","chatbot",0.0006944444444444445],[2336555.0,"WhatsApp Bot Ticket : 19cf7be0-78e3-4c33-91f8-d9a3b84f1a75-a5qmag34.","Harsha Vadukkoot","19cf7be0-78e3-4c33-91f8-d9a3b84f1a75-a5qmag34","IN","Open","2026-06-09T20:07:00","2026-06-10T17:56:00","2026-06-09T20:08:00",0.9090277777777778,"Interface Related","Unable to Join the Class","Resolved Through Basic Troubleshooting",null,"I am not satisfied","chatbot",0.0006944444444444445],[2336475.0,"Batch change request received from customer","Mohammad Toaib","bc4eaaf0-bc5c-49fb-acf8-ffe898581ec2-hanvith","US","Pending","2026-06-09T19:41:00",null,"2026-06-09T21:54:00",null,"Batch Change Related","Student Does Not Have Time","Batch Change Done",null,null,"CLM-Tool",0.09236111111111112],[2336286.0,"Raised by Trainer: Parent Callback Request","Asish Singh","198c85b6-9070-43ba-a54b-46656f8eff71--mallu-bhoga","AU","Pending","2026-06-09T19:07:00",null,"2026-06-10T06:57:00",null,"Interface Related","Change contact details on dashboard","Customer Navigation Issue",null,null,"Trainer Dashboard 2.0",0.4930555555555556],[2335780.0,"WhatsApp Bot Ticket : 00qj3000005e9bbmai00qj3000005e9bbmai-ny6dzweq.","Shatabarta Chanda","00qj3000005e9bbmai00qj3000005e9bbmai-ny6dzweq","AU","Pending","2026-06-09T16:51:00",null,"2026-06-09T16:51:00",null,"Feedback on Trainer","Not following the curriculum","Feedback Shared Trainer",null,null,"chatbot",0.0],[2335607.0,"Update the course of the student and inform the parent","Bakki Abhiram","d3976538-e59f-423b-a92c-4d77633a1963-5ngoaqio","US","New","2026-06-09T15:44:00",null,null,null,null,null,null,null,null,"CLM-Tool",null],[2335226.0,"Incoming Call From 09701022566","Ravisha Choudari","71238b3f-c113-4072-bfda-4e0464206a2f-suhaira","US","Open","2026-06-09T13:10:00",null,"2026-06-09T13:25:00",null,"Batch Change Related","Student has extra activities","Batch Change Done","HYD12-T15-1780990783.131070","I am satisfied","voice",null],[2335224.0,"Raised by Trainer: Parent Callback Request","Mohammed Azhar","394e6549-6228-48a7-b689-c94ff789222b-za8magqr","US","Pending","2026-06-09T13:10:00",null,"2026-06-11T03:34:00",null,"Miscellaneous","Query Known - Insufficient Information",null,null,null,"Trainer Dashboard 2.0","1900-01-01T14:24:00"],[2335062.0,"Raised by Trainer: Catch-Up/Revision Session Request","Bakki Abhiram","a53b82fa-9cda-4841-8d58-2d25580c5e8e-lkxpaqtv","US","Pending","2026-06-09T11:43:00",null,"2026-06-11T03:36:00",null,"Additional Sessions Requested","Query Known - Insufficient Information",null,null,null,"Trainer Dashboard 2.0","1900-01-01T15:53:00"],[2334888.0,"WhatsApp Bot Ticket : c88db638-ab2b-47bd-a74c-a00708f05c3c-vwp9aqsj.","Abhishek Banerjee","c88db638-ab2b-47bd-a74c-a00708f05c3c-vwp9aqsj","CA","Pending","2026-06-09T08:25:00",null,"2026-06-11T05:31:00",null,"Payment Related","EMI/instalment clarification",null,null,null,"chatbot","1900-01-01T21:06:00"],[2334856.0,null,"Mohammed Azhar","78120372-9297-41f0-ae23-494931e5f5b7-urjeaaqj","CA","New","2026-06-09T07:58:00",null,null,null,null,null,null,null,null,"Email",null],[2334701.0,"Student concern: Batch IMW-US-5464RP","Abhishek Banerjee","f6d93fae-7ce5-47d3-9bb2-cf8cc89e15d6-joztaqoa","CA","Pending","2026-06-09T06:42:00",null,"2026-06-11T05:18:00",null,"Student Feedback - From Trainer","Student does not turn the camera on","Feedback shared with the parent",null,null,"Email","1900-01-01T22:36:00"],[2334138.0,"WhatsApp Bot Ticket : 35a2e3dc-5801-4fff-bb31-7204c5107345-a-5xaq1s.","Joshua Caleb","35a2e3dc-5801-4fff-bb31-7204c5107345-a-5xaq1s","US","Pending","2026-06-09T04:21:00","2026-06-09T06:03:00","2026-06-09T04:22:00",0.07083333333333333,"Credits / Attendance","Student unavailable to attend the class",null,null,null,"chatbot",0.0006944444444444445],[2333495.0,"WhatsApp Bot Ticket : 3bc88546-445f-486d-a8af-9c11d20dd825-rw4iaapi.","Asish Singh","3bc88546-445f-486d-a8af-9c11d20dd825-rw4iaapi","GB","Open","2026-06-09T01:11:00",null,"2026-06-09T01:12:00",null,"Feedback on Trainer","Not following the curriculum","Trainer Change Raised - Pending",null,null,"chatbot",0.0006944444444444445],[2333406.0,"RP US batch change","Mohammed Azhar","43eb2706-b904-421c-9315-33cb11281fa2-186qaa4l","US","New","2026-06-09T00:32:00",null,null,null,null,null,null,"h8TRt6u_TXyfVX71R9x8oA",null,"voice",null],[2333232.0,"Call related queries","Hari Krishna K","ead5c47e-6171-4db2-9147-e633325e8ea7-nckdaqnm","AU","Open","2026-06-08T23:21:00",null,"2026-06-09T08:18:00",null,"Batch Change Related","Student Does Not Have Time","Batch Change Done",null,null,"CLM-Tool",0.3729166666666667],[2331245.0,"RE: RE: Regarding batch IMW-US-4130","David Pau","3ce88cae-d8ba-4936-90a2-5294755a8f84-8_tqzwfm","US","Open","2026-06-08T13:47:00","2026-06-10T08:10:00","2026-06-09T03:04:00","1900-01-01T18:23:00","Hobby/Masterclass queries","Query Known - Insufficient Information",null,null,null,"Email",0.5534722222222223],[2328717.0,"ahluwalia.supreet@gmail.com","Neeraj Santosh","00Q5i00000KOhXCEA100Q5i00000KOhXCEA1-dummy-contact",null,"Open","2026-06-07T17:55:00","2026-06-08T15:41:00","2026-06-07T17:56:00",0.9069444444444444,"Payment Related","Payment confirmation pending",null,null,null,"Email",0.0006944444444444445],[2325102.0,"WhatsApp Bot Ticket : 8c224aae-2ae7-4932-ab15-535e80526b09-vxnraqiv.","Uday Kumar Bugude","8c224aae-2ae7-4932-ab15-535e80526b09-vxnraqiv","SA","Pending","2026-06-06T13:56:00","2026-06-10T12:56:00","2026-06-06T13:57:00","1900-01-03T23:00:00","Feedback on Trainer","Feedback about peers in the batch","Feedback Shared Trainer",null,null,"chatbot",0.0006944444444444445],[2309278.0,"BZREF: Uninformed Cancellations, No updates when classes are cancelled","Hari Krishna K","5f167210-3b2a-4aa7-aedb-58c471e19b1c-Hh1kZwgK","AU","Pending","2026-06-02T08:20:00",null,"2026-06-02T08:22:00",null,"Class Cancellations Related","Multiple class cancellation","Trainer Disengagement",null,null,"Referral Manual Form",0.001388888888888889]],"region":[["\ud83c\udf0d Region Filter:","All Regions",null,null,null,null],["REGION-WISE PERFORMANCE DASHBOARD",null,null,null,null,null],["SECTION 1 \u2014 SUMMARY BY REGION",null,null,null,null,null],["Region","Metric","2026-04-26T00:00:00","2026-05-26T00:00:00","2026-06-26T00:00:00","MoM \u0394 %"],["IN & ROW","Total Volume",13632.0,13639.0,5230.0,-0.6165408021],[null,"Closed",13632.0,13628.0,5084.0,-0.626944526],[null,"Open / Pending",0.0,11.0,146.0,12.27272727],[null,"Missed %",0.0,0.0008065107412566903,0.02791586998087954,null],[null,"ART",1.0364650694444444,0.47090077546296294,0.22905625,-0.5135785234],[null,"Avg FRT",0.35782829861111115,0.1659246990740741,0.07713825231481482,-0.5351008796296296],[null,"CSAT % (Satisfied)",0.6755973931933381,0.7202072538860104,0.7525773195876289,null],[null,"CSAT Responses",1381.0,1351.0,582.0,null],["US","Total Volume",5105.0,4895.0,2306.0,-0.528907048],[null,"Closed",5105.0,4888.0,2204.0,-0.5490998363],[null,"Open / Pending",0.0,7.0,102.0,13.57142857],[null,"Missed %",0.0,0.0014300306435137897,0.04423243712055507,null],[null,"ART",0.8558928703703703,0.41159677083333335,0.23634270833333332,-0.4257906714],[null,"Avg FRT",0.21361152777777778,0.10161109953703704,0.1018195949074074,0.00205187984],[null,"CSAT % (Satisfied)",0.4470046082949309,0.5182481751824818,0.5135135135135135,null],[null,"CSAT Responses",217.0,137.0,74.0,null],["TOTAL","Total Volume",18737.0,18534.0,7536.0,-0.5933959259259259],[null,"Closed",18737.0,18516.0,7288.0,-0.6063944696],[null,"Open / Pending",0.0,18.0,248.0,12.77777778],[null,"Missed %",0.0,0.0009711880867594691,0.032908704883227176,null],[null,"ART",0.9851207523148149,0.4545881365740741,0.2313137847222222,-0.4911574599],[null,"Avg FRT",0.3226692361111111,0.15061313657407407,0.08405127314814814,-0.4419393137],[null,"CSAT % (Satisfied)",0.6445556946182729,0.7016129032258065,0.725609756097561,null],[null,"CSAT Responses",1598.0,1488.0,656.0,null],[null,null,null,null,null,null],[null,null,null,null,null,null],["SECTION 2 \u2014 CHANNEL MIX BY REGION",null,null,null,null,null],["Region","Channel","Apr-26 \u2014 Vol","May-26 \u2014 Vol","Jun-26 \u2014 Vol","Apr-26 \u2014 CSAT %"],["IN & ROW","Call Support",4729.0,5310.0,2017.0,0.9852125693160814],[null,"Chat",3483.0,2671.0,1192.0,0.4824242424242424],[null,"Email",3106.0,3189.0,1155.0,0.14285714285714285],[null,"Trainer & Sales",510.0,727.0,253.0,0.0],[null,"admin-tool",3.0,3.0,1.0,null],[null,"api",73.0,23.0,0.0,null],[null,"child case",76.0,60.0,39.0,null],[null,"phone",1.0,9.0,0.0,null],[null,"referral manual form",510.0,451.0,111.0,null],[null,"trainer dashboard 2.0",1141.0,1196.0,462.0,null],["US","Call Support",2715.0,2757.0,1268.0,1.0],[null,"Chat",930.0,680.0,343.0,0.41621621621621624],[null,"Email",817.0,725.0,378.0,0.07692307692307693],[null,"Trainer & Sales",183.0,188.0,99.0,null],[null,"api",11.0,0.0,1.0,null],[null,"child case",33.0,10.0,8.0,null],[null,"phone",0.0,25.0,2.0,null],[null,"referral manual form",13.0,70.0,15.0,null],[null,"trainer dashboard 2.0",403.0,440.0,192.0,null],[null,null,null,null,null,null],[null,null,null,null,null,null],["SECTION 3 \u2014 TOP L1 DISPOSITIONS BY REGION",null,null,null,null,null],["Region","L1 Disposition","Apr-26 \u2014 Count","May-26 \u2014 Count","Jun-26 \u2014 Count","Apr-26 \u2014 % of Region"],["IN & ROW","Miscellaneous",3362.0,3904.0,1034.0,0.2466255868544601],[null,"Refund Processing Updates",1856.0,1917.0,846.0,0.13615023474178403],[null,"Interface Related",1462.0,1339.0,582.0,0.10724765258215962],[null,"Batch Change Related",1034.0,1013.0,434.0,0.07585093896713616],[null,"Class Cancellations Related",1032.0,865.0,307.0,0.07570422535211267],[null,"Program Related",563.0,598.0,282.0,0.041299882629107984],[null,"Welcome Call Related",419.0,551.0,295.0,0.03073650234741784],[null,"Credits / Attendance",558.0,406.0,218.0,0.0409330985915493],[null,"Demo Related",482.0,478.0,161.0,0.035357981220657274],[null,"New Refund Request",498.0,386.0,200.0,0.03653169014084507],[null,"Feedback on Trainer",443.0,430.0,167.0,0.03249706572769953],[null,"Batch Allocation Related",545.0,362.0,104.0,0.03997946009389671],[null,"Batch Pause Related",408.0,383.0,159.0,0.02992957746478873],[null,"Additional Sessions Requested",295.0,344.0,137.0,0.02164025821596244],[null,"Hobby/Masterclass queries",247.0,227.0,55.0,0.018119131455399062],["US","Refund Processing Updates",873.0,791.0,307.0,0.17100881488736533],[null,"Miscellaneous",762.0,570.0,234.0,0.1492654260528893],[null,"Class Cancellations Related",753.0,631.0,170.0,0.1475024485798237],[null,"Batch Change Related",443.0,437.0,235.0,0.08677766895200784],[null,"Program Related",401.0,288.0,224.0,0.07855044074436826],[null,"Interface Related",329.0,348.0,189.0,0.06444662095984328],[null,"Batch Pause Related",155.0,391.0,238.0,0.030362389813907934],[null,"Welcome Call Related",186.0,313.0,175.0,0.03643486777668952],[null,"Credits / Attendance",227.0,262.0,113.0,0.04446620959843291],[null,"Batch Allocation Related",212.0,134.0,38.0,0.041527913809990206],[null,"Additional Sessions Requested",163.0,151.0,61.0,0.031929480901077376],[null,"Feedback on Trainer",173.0,117.0,60.0,0.03388834476003918],[null,"New Refund Request",117.0,143.0,69.0,0.022918707149853085],[null,"Demo Related",117.0,120.0,58.0,0.022918707149853085],[null,"Student Feedback - From Trainer",93.0,87.0,43.0,0.01821743388834476],[null,null,null,null,null,null],[null,null,null,null,null,null],["SECTION 4 \u2014 COUNTRY BREAKDOWN (ALL REGIONS)",null,null,null,null,null],["Region","Country","Apr-26 \u2014 Vol","May-26 \u2014 Vol","Jun-26 \u2014 Vol","Total"],["IN & ROW","IN",6964.0,7196.0,2943.0,17103.0],[null,"UNKNOWN",1735.0,1965.0,584.0,4284.0],[null,"AU",1415.0,1499.0,586.0,3500.0],[null,"AE",1150.0,941.0,401.0,2492.0],[null,"GB",1133.0,971.0,334.0,2438.0],[null,"SA",582.0,480.0,139.0,1201.0],[null,"NZ",250.0,269.0,102.0,621.0],[null,"QA",173.0,150.0,54.0,377.0],[null,"KW",69.0,55.0,21.0,145.0],[null,"BH",46.0,31.0,19.0,96.0],[null,"SG",30.0,29.0,13.0,72.0],[null,"OM",31.0,11.0,11.0,53.0],[null,"MY",18.0,21.0,9.0,48.0],[null,"TH",13.0,5.0,3.0,21.0],[null,"HK",7.0,5.0,4.0,16.0],[null,"PK",7.0,3.0,0.0,10.0],[null,"ID",6.0,2.0,1.0,9.0],[null,"ZA",0.0,3.0,2.0,5.0],[null,"DE",0.0,1.0,2.0,3.0],[null,"TZ",0.0,0.0,1.0,1.0],[null,"CZ",0.0,0.0,1.0,1.0],[null,"CN",0.0,1.0,0.0,1.0],[null,"INDIA",0.0,1.0,0.0,1.0],[null,"DK",1.0,0.0,0.0,1.0],[null,"AT",1.0,0.0,0.0,1.0],[null,"MM",1.0,0.0,0.0,1.0],[null,"TN",0.0,0.0,0.0,0.0],[null,"NL",0.0,0.0,0.0,0.0],[null,"CH",0.0,0.0,0.0,0.0],[null,"PH",0.0,0.0,0.0,0.0],[null,"FR",0.0,0.0,0.0,0.0],[null,"CO",0.0,0.0,0.0,0.0],["US","US",4389.0,4210.0,2008.0,10607.0],[null,"CA",716.0,685.0,298.0,1699.0],[null,null,null,null,null,null],[null,null,null,null,null,null]]}};
+    const CACHE_KEY = "cs_dashboard_cache_v3";
+    const PREF_KEY = "cs_dashboard_preferences_v3";
+    const REGION_COLUMNS = { "IN & ROW": 0, "US": 1, "Total": 2, "All Regions": 2 };
+    const CHANNEL_COLORS = ["#2563eb","#0ea5e9","#7c3aed","#f59e0b","#64748b"];
+
+    const state = {
+      data: null,
+      models: {},
+      charts: {},
+      view: "overview",
+      region: "All Regions",
+      granularity: "weekly",
+      searches: { global: "", monthly: "", weekly: "", cases: "" },
+      sorts: { monthly: { key: "natural", dir: 1 }, weekly: { key: "natural", dir: 1 } },
+      sourceMode: "loading",
+      loadedAt: null
+    };
+
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+    const raw = cell => cell && typeof cell === "object" && Object.prototype.hasOwnProperty.call(cell, "v") ? cell.v : cell;
+    const formatted = cell => cell && typeof cell === "object" && cell.f != null ? cell.f : null;
+    const cleanText = value => String(value == null ? "" : value).replace(/\s+/g, " ").trim();
+    const escapeHtml = value => cleanText(value).replace(/[&<>"']/g, char => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;" }[char]));
+    const asNumber = cell => {
+      const value = raw(cell);
+      if (typeof value === "number" && Number.isFinite(value)) return value;
+      if (value == null || value === "") return null;
+      const parsed = Number(String(value).replace(/,/g,""));
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+    const sum = values => values.reduce((total, value) => total + (Number.isFinite(value) ? value : 0), 0);
+    const safeDelta = (current, previous) => previous && Number.isFinite(current) ? (current - previous) / Math.abs(previous) : null;
+    const regionColumn = region => REGION_COLUMNS[region] ?? 2;
+    const selectedRegionName = () => state.region === "All Regions" ? "Total" : state.region;
+    const compact = value => new Intl.NumberFormat("en-US",{notation:Math.abs(value)>=10000?"compact":"standard",maximumFractionDigits:1}).format(value || 0);
+    const integer = value => new Intl.NumberFormat("en-US",{maximumFractionDigits:0}).format(value || 0);
+    const percent = value => Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : "—";
+    const hours = dayFraction => Number.isFinite(dayFraction) ? dayFraction * 24 : null;
+    const duration = dayFraction => {
+      if (!Number.isFinite(dayFraction)) return "—";
+      let seconds = Math.max(0, Math.round(dayFraction * 86400));
+      const days = Math.floor(seconds / 86400); seconds %= 86400;
+      const h = Math.floor(seconds / 3600); seconds %= 3600;
+      const m = Math.floor(seconds / 60);
+      if (days) return `${days}d ${h}h`;
+      if (h) return `${h}h ${m}m`;
+      return `${m}m`;
+    };
+    const formatMetric = (metric, value, compactMode = false) => {
+      if (!Number.isFinite(value)) return "—";
+      if (metric.includes("%")) return percent(value);
+      if (metric === "ART" || metric === "Avg FRT") return duration(value);
+      return compactMode ? compact(value) : integer(value);
+    };
+    const periodLabel = cell => {
+      const label = formatted(cell);
+      if (label) return label;
+      const value = raw(cell);
+      if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+        const date = new Date(`${value.slice(0,10)}T00:00:00`);
+        return date.toLocaleDateString("en-US",{month:"short",year:"2-digit"});
+      }
+      return cleanText(value);
+    };
+    const highlight = (text, query) => {
+      const safe = escapeHtml(text);
+      if (!query) return safe;
+      const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+      return safe.replace(new RegExp(`(${escapedQuery})`,"ig"),"<mark>$1</mark>");
+    };
+    const weightedAverage = pairs => {
+      const valid = pairs.filter(([value, weight]) => Number.isFinite(value) && Number.isFinite(weight) && weight > 0);
+      const denominator = sum(valid.map(item => item[1]));
+      return denominator ? sum(valid.map(item => item[0] * item[1])) / denominator : null;
+    };
+
+    class DashboardDataService {
+      constructor(config) { this.config = config; }
+
+      fetchSheet(key, source) {
+        return new Promise((resolve, reject) => {
+          const callback = `gviz_${key}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+          const script = document.createElement("script");
+          const timeout = setTimeout(() => finish(new Error(`${source.sheet} timed out`)), 18000);
+          const finish = (error, result) => {
+            clearTimeout(timeout);
+            script.remove();
+            try { delete window[callback]; } catch (_) { window[callback] = undefined; }
+            error ? reject(error) : resolve(result);
+          };
+          window[callback] = response => {
+            if (!response || response.status !== "ok" || !response.table) {
+              finish(new Error(response?.errors?.[0]?.detailed_message || `Unable to load ${source.sheet}`));
+              return;
+            }
+            const width = response.table.cols.length;
+            const rows = response.table.rows.map(row => Array.from({ length: width }, (_, index) => row.c?.[index] ?? null));
+            finish(null, rows);
+          };
+          const tqx = encodeURIComponent(`out:json;responseHandler:${callback}`);
+          script.src = `https://docs.google.com/spreadsheets/d/${this.config.SHEET_ID}/gviz/tq?tqx=${tqx}&headers=0&sheet=${encodeURIComponent(source.sheet)}&range=${encodeURIComponent(source.range)}&_=${Date.now()}`;
+          script.onerror = () => finish(new Error(`Network error loading ${source.sheet}`));
+          document.head.appendChild(script);
+        });
+      }
+
+      async loadData() {
+        const entries = Object.entries(this.config.SOURCES);
+        const settled = await Promise.allSettled(entries.map(([key, source]) => this.fetchSheet(key, source)));
+        const live = {};
+        const failures = [];
+        settled.forEach((result, index) => {
+          const key = entries[index][0];
+          if (result.status === "fulfilled" && result.value.length) live[key] = result.value;
+          else failures.push(key);
+        });
+        const cached = this.readCache();
+        const merged = {};
+        for (const [key] of entries) merged[key] = live[key] || cached?.data?.[key] || FALLBACK_DATA.data[key] || [];
+        if (!merged.monthly.length || !merged.weekly.length) throw new Error("The core monthly or weekly source is unavailable.");
+        const mode = failures.length === 0 ? "live" : Object.keys(live).length ? "mixed" : cached ? "cache" : "snapshot";
+        const payload = { data: merged, loadedAt: Date.now(), mode };
+        if (Object.keys(live).length) this.writeCache(payload);
+        return payload;
+      }
+
+      readCache() {
+        try { return JSON.parse(localStorage.getItem(CACHE_KEY)); } catch (_) { return null; }
+      }
+
+      writeCache(payload) {
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify(payload)); } catch (_) {}
+      }
+
+      parsePerformance(matrix, kind) {
+        const headerIndex = matrix.findIndex(row => cleanText(raw(row[0])) === "Channel" && cleanText(raw(row[1])) === "Metric");
+        if (headerIndex < 0) throw new Error(`${kind} dashboard headers were not found.`);
+        const periodCount = kind === "monthly" ? 3 : 8;
+        const dateRow = [...matrix.slice(0, headerIndex)].reverse().find(row => cleanText(raw(row[2]))) || [];
+        const periods = Array.from({ length: periodCount }, (_, index) => {
+          const cell = dateRow[2 + index * 3];
+          return periodLabel(cell) || `${kind === "monthly" ? "Month" : "Week"} ${index + 1}`;
+        });
+        const rows = [];
+        let channel = "";
+        matrix.slice(headerIndex + 1).forEach((row, naturalIndex) => {
+          if (cleanText(raw(row[0]))) channel = cleanText(raw(row[0]));
+          const metric = cleanText(raw(row[1]));
+          if (!channel || !metric) return;
+          const values = periods.map((label, periodIndex) => ({
+            label,
+            regions: {
+              "IN & ROW": asNumber(row[2 + periodIndex * 3]),
+              "US": asNumber(row[3 + periodIndex * 3]),
+              "Total": asNumber(row[4 + periodIndex * 3])
+            }
+          }));
+          rows.push({ channel, metric, values, naturalIndex });
+        });
+        return { kind, periods, rows, channels: [...new Set(rows.map(row => row.channel))] };
+      }
+
+      aggregate(model, region = state.region) {
+        const selected = region === "All Regions" ? "Total" : region;
+        const series = {};
+        const metricRows = metric => model.rows.filter(row => row.metric === metric);
+        const weighted = (metric, weightMetric) => model.periods.map((_, periodIndex) => weightedAverage(
+          model.channels.map(channel => {
+            const metricRow = model.rows.find(row => row.channel === channel && row.metric === metric);
+            const weightRow = model.rows.find(row => row.channel === channel && row.metric === weightMetric);
+            return [metricRow?.values[periodIndex]?.regions[selected], weightRow?.values[periodIndex]?.regions[selected]];
+          })
+        ));
+        ["Total Volume","Closed","Open / Pending","FCR Count","CSAT Responses"].forEach(metric => {
+          series[metric] = model.periods.map((_, periodIndex) => sum(metricRows(metric).map(row => row.values[periodIndex].regions[selected])));
+        });
+        series["FCR %"] = series["FCR Count"].map((value, index) => series["Total Volume"][index] ? value / series["Total Volume"][index] : null);
+        series["Missed %"] = series["Open / Pending"].map((value, index) => series["Total Volume"][index] ? value / series["Total Volume"][index] : null);
+        series["ART"] = weighted("ART","Closed");
+        series["Avg FRT"] = weighted("Avg FRT","Total Volume");
+        series["CSAT % (Satisfied)"] = weighted("CSAT % (Satisfied)","CSAT Responses");
+        return { periods: model.periods, series };
+      }
+
+      channelSnapshot(model, region = state.region, periodIndex = model.periods.length - 1) {
+        const selected = region === "All Regions" ? "Total" : region;
+        return model.channels.map(channel => {
+          const output = { channel };
+          model.rows.filter(row => row.channel === channel).forEach(row => output[row.metric] = row.values[periodIndex]?.regions[selected]);
+          return output;
+        });
+      }
+
+      parseHourly(matrix) {
+        const headerIndex = matrix.findIndex(row => cleanText(raw(row[0])) === "Hour");
+        const rows = matrix.slice(headerIndex + 1).filter(row => cleanText(raw(row[0])));
+        return {
+          labels: rows.map(row => cleanText(formatted(row[0]) || raw(row[0])).slice(0,5)),
+          months: [
+            { label: "Apr-26", values: rows.map(row => asNumber(row[2])) },
+            { label: "May-26", values: rows.map(row => asNumber(row[4])) },
+            { label: "Jun-26", values: rows.map(row => asNumber(row[6])) }
+          ]
+        };
+      }
+
+      parseAgents(matrix) {
+        return matrix.filter(row => cleanText(raw(row[0])) && Number.isFinite(asNumber(row[1]))).map(row => ({
+          agent: cleanText(raw(row[0])),
+          apr: { volume: asNumber(row[1]), days: asNumber(row[2]), perDay: asNumber(row[3]), closed: asNumber(row[4]), art: asNumber(row[5]), frt: asNumber(row[6]), csat: asNumber(row[7]) },
+          may: { volume: asNumber(row[8]), days: asNumber(row[9]), perDay: asNumber(row[10]), closed: asNumber(row[11]), art: asNumber(row[12]), frt: asNumber(row[13]), csat: asNumber(row[14]) },
+          jun: { volume: asNumber(row[15]), days: asNumber(row[16]), perDay: asNumber(row[17]), closed: asNumber(row[18]), art: asNumber(row[19]), frt: asNumber(row[20]), csat: asNumber(row[21]) }
+        }));
+      }
+
+      parseOpenCases(matrix) {
+        const headerIndex = matrix.findIndex(row => cleanText(raw(row[0])) === "Case Number");
+        const keys = ["caseNumber","subject","owner","leadId","country","status","opened","solved","firstResponse","art","l1","l2","l3","callId","csat","origin","frt"];
+        return matrix.slice(headerIndex + 1).filter(row => raw(row[0]) != null).map(row => Object.fromEntries(keys.map((key,index) => [key, cleanText(formatted(row[index]) || raw(row[index]))])));
+      }
+    }
+
+    const service = new DashboardDataService(CONFIG);
+
+    function loadPreferences() {
+      try {
+        const prefs = JSON.parse(localStorage.getItem(PREF_KEY)) || {};
+        state.region = REGION_COLUMNS[prefs.region] != null ? prefs.region : "All Regions";
+        state.view = ["overview","monthly","weekly","operations"].includes(prefs.view) ? prefs.view : "overview";
+        state.granularity = prefs.granularity === "monthly" ? "monthly" : "weekly";
+        document.documentElement.dataset.theme = prefs.theme === "dark" ? "dark" : "light";
+      } catch (_) {}
+      $("#regionSelect").value = state.region;
+    }
+
+    function savePreferences() {
+      localStorage.setItem(PREF_KEY, JSON.stringify({
+        region: state.region, view: state.view, granularity: state.granularity,
+        theme: document.documentElement.dataset.theme || "light"
+      }));
+    }
+
+    async function refreshData(showOverlay = true) {
+      if (showOverlay) $("#loadingOverlay").classList.add("show");
+      $("#connectionLabel").textContent = "Refreshing Google Sheets";
+      $("#liveDot").className = "live-dot";
+      try {
+        const payload = await service.loadData();
+        state.data = payload.data;
+        state.loadedAt = payload.loadedAt;
+        state.sourceMode = payload.mode;
+        state.models.monthly = service.parsePerformance(payload.data.monthly,"monthly");
+        state.models.weekly = service.parsePerformance(payload.data.weekly,"weekly");
+        state.models.hourly = service.parseHourly(payload.data.hourly);
+        state.models.agents = service.parseAgents(payload.data.agents);
+        state.models.openCases = service.parseOpenCases(payload.data.openCases);
+        renderAll();
+        updateConnection();
+        toast(payload.mode === "live" ? "Live data refreshed" : "Dashboard loaded with fallback data", payload.mode === "live" ? "All Google Sheet tabs responded successfully." : "Some source tabs were served from cache or the embedded snapshot.");
+      } catch (error) {
+        $("#connectionLabel").textContent = "Data unavailable";
+        $("#liveDot").className = "live-dot error";
+        toast("Unable to load dashboard", error.message);
+      } finally {
+        $("#loadingOverlay").classList.remove("show");
+      }
+    }
+
+    function updateConnection() {
+      const labels = { live:"Live Google Sheets connection", mixed:"Live with cached fallback", cache:"Offline cache", snapshot:"Embedded verified snapshot" };
+      $("#connectionLabel").textContent = labels[state.sourceMode] || "Dashboard ready";
+      $("#liveDot").className = `live-dot ${state.sourceMode === "live" ? "live" : state.sourceMode === "snapshot" ? "error" : ""}`;
+      $("#lastUpdated").textContent = `Updated ${new Date(state.loadedAt).toLocaleString([], { dateStyle:"medium", timeStyle:"short" })}`;
+      const monthly = state.models.monthly?.periods || [];
+      const weekly = state.models.weekly?.periods || [];
+      $("#coverageChip").textContent = `${monthly[0] || "—"} to ${weekly.at(-1) || monthly.at(-1) || "—"}`;
+    }
+
+    function metricTrend(metric, values) {
+      const current = values.at(-1), previous = values.at(-2);
+      if (!Number.isFinite(current) || !Number.isFinite(previous)) return { label:"No comparison", className:"neutral", arrow:"" };
+      const lowerBetter = ["Open / Pending","Missed %","ART","Avg FRT"].includes(metric);
+      const movement = metric.includes("%") ? current - previous : safeDelta(current,previous);
+      if (!Number.isFinite(movement)) return { label:"No comparison", className:"neutral", arrow:"" };
+      const good = lowerBetter ? movement <= 0 : movement >= 0;
+      const label = metric.includes("%") ? `${movement >= 0 ? "+" : ""}${(movement * 100).toFixed(1)} pp` : `${movement >= 0 ? "+" : ""}${(movement * 100).toFixed(1)}%`;
+      return { label, className: movement === 0 ? "neutral" : good ? "good" : "bad", arrow: movement > 0 ? "↑" : movement < 0 ? "↓" : "•" };
+    }
+
+    function renderKPIs() {
+      const aggregate = service.aggregate(state.models.monthly);
+      const definitions = [
+        ["Total Volume","Total Volume","#2563eb"],["Closed","Closed Tickets","#16a34a"],["Open / Pending","Open / Pending","#dc2626"],
+        ["FCR %","FCR %","#7c3aed"],["Missed %","Missed %","#d97706"],["ART","ART","#0ea5e9"],
+        ["Avg FRT","Avg FRT","#0891b2"],["CSAT % (Satisfied)","CSAT %","#db2777"]
+      ];
+      $("#kpiGrid").innerHTML = definitions.map(([metric,label,color]) => {
+        const values = aggregate.series[metric];
+        const trend = metricTrend(metric, values);
+        return `<article class="card kpi" data-kpi="${escapeHtml(metric)}" style="--kpi-color:${color}">
+          <div class="kpi-top"><span>${escapeHtml(label)}</span><span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M4 19V9m6 10V5m6 14v-7m4 7H2"></path></svg></span></div>
+          <div class="kpi-value" data-value="${values.at(-1) || 0}">${formatMetric(metric,values.at(-1),true)}</div>
+          <div class="kpi-footer"><span>${escapeHtml(aggregate.periods.at(-1))}</span><span class="trend ${trend.className}">${trend.arrow} ${trend.label}</span></div>
+        </article>`;
+      }).join("");
+      $$(".kpi").forEach(card => card.addEventListener("click", () => openMetricDrilldown(card.dataset.kpi)));
+    }
+
+    function chartTheme() {
+      const styles = getComputedStyle(document.documentElement);
+      return { ink: styles.getPropertyValue("--ink").trim(), muted: styles.getPropertyValue("--muted").trim(), grid: styles.getPropertyValue("--chart-grid").trim() };
+    }
+
+    function createChart(id, config) {
+      const canvas = $(`#${id}`);
+      if (!canvas) return;
+      if (state.charts[id]) state.charts[id].destroy();
+      if (!window.Chart) {
+        canvas.replaceWith(Object.assign(document.createElement("div"),{ className:"no-chart", textContent:"Charts could not load. Tables and exports remain available." }));
+        return;
+      }
+      const theme = chartTheme();
+      const defaults = {
+        responsive:true, maintainAspectRatio:false,
+        interaction:{ mode:"index", intersect:false },
+        plugins:{
+          legend:{ position:"top", align:"start", labels:{ color:theme.muted, usePointStyle:true, pointStyle:"circle", boxWidth:8, boxHeight:8, padding:16, font:{family:"Inter",size:10,weight:"600"} } },
+          tooltip:{ backgroundColor:"#0f172a", titleColor:"#fff", bodyColor:"#e2e8f0", padding:11, cornerRadius:10, displayColors:true }
+        },
+        scales:{
+          x:{ grid:{display:false}, ticks:{color:theme.muted,font:{family:"Inter",size:10}} },
+          y:{ beginAtZero:true, grid:{color:theme.grid}, ticks:{color:theme.muted,font:{family:"Inter",size:10}} }
+        }
+      };
+      config.options = deepMerge(defaults, config.options || {});
+      state.charts[id] = new Chart(canvas,config);
+    }
+
+    function deepMerge(target, source) {
+      const output = { ...target };
+      Object.entries(source).forEach(([key,value]) => {
+        if (value && typeof value === "object" && !Array.isArray(value) && target[key] && typeof target[key] === "object") output[key] = deepMerge(target[key],value);
+        else output[key] = value;
+      });
+      return output;
+    }
+
+    function renderCharts() {
+      const model = state.models[state.granularity];
+      const aggregate = service.aggregate(model);
+      const chartClick = metric => (_, elements) => {
+        if (!elements.length) return;
+        openMetricDrilldown(metric,elements[0].index,model);
+      };
+      createChart("volumeChart",{
+        type: state.granularity === "monthly" ? "bar" : "line",
+        data:{ labels:aggregate.periods, datasets:[
+          { label:"Total Volume", data:aggregate.series["Total Volume"], borderColor:"#2563eb", backgroundColor:"rgba(37,99,235,.18)", borderWidth:2.4, pointRadius:3, tension:.32, fill:state.granularity === "weekly" },
+          { label:"Closed", data:aggregate.series["Closed"], borderColor:"#16a34a", backgroundColor:"rgba(22,163,74,.16)", borderWidth:2.2, pointRadius:3, tension:.32 }
+        ]},
+        options:{ onClick:chartClick("Total Volume"), scales:{ y:{ ticks:{ callback:value=>compact(value) } } } }
+      });
+      createChart("qualityChart",{
+        type:"line",
+        data:{ labels:aggregate.periods, datasets:[
+          { label:"FCR %", data:aggregate.series["FCR %"].map(value=>value*100), borderColor:"#7c3aed", backgroundColor:"#7c3aed", pointRadius:3, tension:.3 },
+          { label:"CSAT %", data:aggregate.series["CSAT % (Satisfied)"].map(value=>value*100), borderColor:"#db2777", backgroundColor:"#db2777", pointRadius:3, tension:.3 },
+          { label:"Missed %", data:aggregate.series["Missed %"].map(value=>value*100), borderColor:"#d97706", backgroundColor:"#d97706", borderDash:[5,4], pointRadius:3, tension:.3 }
+        ]},
+        options:{ onClick:chartClick("FCR %"), scales:{ y:{ suggestedMax:100, ticks:{callback:value=>`${value}%`} } }, plugins:{ tooltip:{callbacks:{label:context=>`${context.dataset.label}: ${context.parsed.y.toFixed(1)}%`}} } }
+      });
+      createChart("speedChart",{
+        type:"line",
+        data:{ labels:aggregate.periods, datasets:[
+          { label:"ART (hours)", data:aggregate.series["ART"].map(hours), borderColor:"#0ea5e9", backgroundColor:"rgba(14,165,233,.14)", fill:true, pointRadius:3, tension:.3 },
+          { label:"Avg FRT (hours)", data:aggregate.series["Avg FRT"].map(hours), borderColor:"#d97706", backgroundColor:"#d97706", pointRadius:3, tension:.3 }
+        ]},
+        options:{ onClick:chartClick("ART"), scales:{ y:{ ticks:{callback:value=>`${value}h`} } }, plugins:{tooltip:{callbacks:{label:context=>`${context.dataset.label}: ${context.parsed.y?.toFixed(1) || "—"}h`}}} }
+      });
+      const channelRows = service.channelSnapshot(state.models.monthly);
+      createChart("channelChart",{
+        type:"doughnut",
+        data:{ labels:channelRows.map(row=>row.channel), datasets:[{ data:channelRows.map(row=>row["Total Volume"] || 0), backgroundColor:CHANNEL_COLORS, borderColor:getComputedStyle(document.documentElement).getPropertyValue("--surface-solid").trim(), borderWidth:3, hoverOffset:8 }] },
+        options:{ cutout:"67%", onClick:(_,elements)=>elements.length && openChannelDrilldown(channelRows[elements[0].index].channel), scales:undefined, plugins:{legend:{position:"bottom",align:"center"},tooltip:{callbacks:{label:context=>`${context.label}: ${integer(context.parsed)}`}}} }
+      });
+      const monthlyModel = state.models.monthly;
+      const selected = selectedRegionName();
+      createChart("comparisonChart",{
+        type:"bar",
+        data:{ labels:monthlyModel.channels, datasets:monthlyModel.periods.map((label,index)=>({
+          label, data:monthlyModel.channels.map(channel=>monthlyModel.rows.find(row=>row.channel===channel&&row.metric==="Total Volume")?.values[index].regions[selected] || 0),
+          backgroundColor:["rgba(37,99,235,.38)","rgba(14,165,233,.58)","rgba(124,58,237,.82)"][index], borderRadius:6
+        })) },
+        options:{ onClick:(_,elements)=>elements.length && openChannelDrilldown(monthlyModel.channels[elements[0].index]), scales:{ y:{ticks:{callback:value=>compact(value)}} } }
+      });
+      renderHourlyChart();
+      renderOpenCaseChart();
+    }
+
+    function renderInsights() {
+      const monthly = service.aggregate(state.models.monthly);
+      const weekly = service.aggregate(state.models.weekly);
+      const channels = service.channelSnapshot(state.models.monthly).filter(item => Number.isFinite(item["Total Volume"]));
+      const topChannel = [...channels].sort((a,b)=>(b["Total Volume"]||0)-(a["Total Volume"]||0))[0];
+      const open = monthly.series["Open / Pending"].at(-1);
+      const priorOpen = monthly.series["Open / Pending"].at(-2);
+      const fcr = weekly.series["FCR %"].at(-1);
+      const priorFcr = weekly.series["FCR %"].at(-2);
+      const items = [
+        { title:"Largest channel", text:`${topChannel?.channel || "—"} contributes ${percent((topChannel?.["Total Volume"] || 0) / (monthly.series["Total Volume"].at(-1) || 1))} of latest monthly volume.` },
+        { title:"Backlog movement", text:`Open/pending is ${integer(open)} versus ${integer(priorOpen)} in the prior month. Current periods may be partial.` },
+        { title:"Latest weekly FCR", text:`FCR is ${percent(fcr)}, ${Number.isFinite(priorFcr) ? `${((fcr-priorFcr)*100).toFixed(1)} percentage points versus the prior week` : "with no prior comparison"}.` }
+      ];
+      $("#insightPanel").innerHTML = `<div class="insight-row" style="grid-template-columns:1fr">${items.map(item=>`<div class="insight" style="border-bottom:1px solid var(--line)"><strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.text)}</span></div>`).join("")}</div>`;
+    }
+
+    function renderPerformanceTable(kind) {
+      const model = state.models[kind];
+      const selected = selectedRegionName();
+      const query = cleanText(state.searches.global || state.searches[kind]).toLowerCase();
+      let rows = model.rows.map(row => {
+        const values = row.values.map(period => period.regions[selected]);
+        return { ...row, selectedValues:values, delta:safeDelta(values.at(-1),values.at(-2)) };
+      }).filter(row => !query || `${row.channel} ${row.metric}`.toLowerCase().includes(query));
+      const sort = state.sorts[kind];
+      if (sort.key !== "natural") {
+        rows.sort((a,b) => {
+          const aValue = sort.key === "channel" ? a.channel : sort.key === "metric" ? a.metric : sort.key === "delta" ? a.delta : a.selectedValues[Number(sort.key)];
+          const bValue = sort.key === "channel" ? b.channel : sort.key === "metric" ? b.metric : sort.key === "delta" ? b.delta : b.selectedValues[Number(sort.key)];
+          return (typeof aValue === "string" ? aValue.localeCompare(bValue) : (aValue ?? -Infinity) - (bValue ?? -Infinity)) * sort.dir;
+        });
+      }
+      const headers = [{key:"channel",label:"Channel"},{key:"metric",label:"Metric"},...model.periods.map((label,index)=>({key:String(index),label})),{key:"delta",label:kind==="monthly"?"MoM Delta":"WoW Delta"}];
+      const table = $(`#${kind}Table`);
+      table.innerHTML = `<thead><tr>${headers.map(header=>`<th data-sort="${header.key}">${escapeHtml(header.label)}${sort.key===header.key?(sort.dir>0?" ↑":" ↓"):""}</th>`).join("")}</tr></thead>
+        <tbody>${rows.map(row=>`<tr data-channel="${escapeHtml(row.channel)}" data-metric="${escapeHtml(row.metric)}">
+          <td data-label="Channel">${highlight(row.channel,query)}</td><td data-label="Metric">${highlight(row.metric,query)}</td>
+          ${row.selectedValues.map((value,index)=>`<td data-label="${escapeHtml(model.periods[index])}">${formatMetric(row.metric,value)}</td>`).join("")}
+          <td data-label="${kind==="monthly"?"MoM Delta":"WoW Delta"}" class="delta ${row.delta>0?"up":row.delta<0?"down":""}">${Number.isFinite(row.delta)?`${row.delta>0?"+":""}${(row.delta*100).toFixed(1)}%`:"—"}</td>
+        </tr>`).join("")}</tbody>`;
+      $(`#${kind}Count`).textContent = `${rows.length} rows`;
+      $$("th[data-sort]",table).forEach(th=>th.addEventListener("click",()=>{
+        const key=th.dataset.sort;
+        state.sorts[kind] = { key, dir:sort.key===key ? sort.dir*-1 : 1 };
+        renderPerformanceTable(kind);
+      }));
+      $$("tbody tr",table).forEach(row=>row.addEventListener("click",()=>openChannelDrilldown(row.dataset.channel,row.dataset.metric)));
+    }
+
+    function renderRegionCards() {
+      const model = state.models.monthly;
+      const latestIndex = model.periods.length - 1;
+      const regions = ["IN & ROW","US","Total"];
+      $("#regionCards").innerHTML = regions.map(region => {
+        const aggregate = service.aggregate(model,region);
+        return `<div class="region-card"><span>${escapeHtml(region)}</span><strong>${compact(aggregate.series["Total Volume"][latestIndex])}</strong><small>${percent(aggregate.series["FCR %"][latestIndex])} FCR</small></div>`;
+      }).join("");
+      const current = service.aggregate(model);
+      $("#regionQuality").innerHTML = `<div class="modal-metrics">
+        <div class="modal-metric"><span>Selected region</span><strong>${escapeHtml(state.region)}</strong></div>
+        <div class="modal-metric"><span>CSAT</span><strong>${percent(current.series["CSAT % (Satisfied)"].at(-1))}</strong></div>
+        <div class="modal-metric"><span>ART</span><strong>${duration(current.series["ART"].at(-1))}</strong></div>
+        <div class="modal-metric"><span>Avg FRT</span><strong>${duration(current.series["Avg FRT"].at(-1))}</strong></div>
+      </div>`;
+    }
+
+    function renderHourlyChart() {
+      const model = state.models.hourly;
+      if (!model?.labels?.length) return;
+      createChart("hourlyChart",{
+        type:"line",
+        data:{ labels:model.labels, datasets:model.months.map((month,index)=>({
+          label:month.label, data:month.values, borderColor:["#94a3b8","#0ea5e9","#2563eb"][index], backgroundColor:["#94a3b8","#0ea5e9","#2563eb"][index], tension:.32, pointRadius:1.5, borderWidth:index===2?2.6:1.7
+        })) },
+        options:{ scales:{ y:{ticks:{callback:value=>integer(value)}} } }
+      });
+    }
+
+    function caseMatchesRegion(item) {
+      if (state.region === "US") return item.country.toUpperCase() === "US";
+      if (state.region === "IN & ROW") return item.country.toUpperCase() !== "US";
+      return true;
+    }
+
+    function filteredCases() {
+      const query = cleanText(state.searches.global || state.searches.cases).toLowerCase();
+      return state.models.openCases.filter(caseMatchesRegion).filter(item => !query || Object.values(item).join(" ").toLowerCase().includes(query));
+    }
+
+    function renderOpenCaseChart() {
+      const cases = filteredCases();
+      const counts = {};
+      cases.forEach(item => counts[item.status || "Unknown"] = (counts[item.status || "Unknown"] || 0) + 1);
+      createChart("openCaseChart",{
+        type:"doughnut",
+        data:{ labels:Object.keys(counts), datasets:[{data:Object.values(counts),backgroundColor:["#dc2626","#f59e0b","#2563eb","#64748b","#7c3aed"],borderWidth:3,borderColor:getComputedStyle(document.documentElement).getPropertyValue("--surface-solid").trim()}]},
+        options:{cutout:"62%",scales:undefined,plugins:{legend:{position:"bottom",align:"center"}}}
+      });
+    }
+
+    function renderAgents() {
+      const query = cleanText(state.searches.global).toLowerCase();
+      const agents = [...state.models.agents].filter(item=>!query||item.agent.toLowerCase().includes(query)).sort((a,b)=>(b.jun.volume||0)-(a.jun.volume||0)).slice(0,15);
+      $("#agentTable").innerHTML = `<thead><tr><th>Agent</th><th>Jun Tickets</th><th>Tickets / Day</th><th>Closed</th><th>ART</th><th>Avg FRT</th><th>CSAT</th></tr></thead><tbody>
+        ${agents.map(item=>`<tr><td>${highlight(item.agent,query)}</td><td>${integer(item.jun.volume)}</td><td>${Number.isFinite(item.jun.perDay)?item.jun.perDay.toFixed(1):"—"}</td><td>${integer(item.jun.closed)}</td><td>${duration(item.jun.art)}</td><td>${duration(item.jun.frt)}</td><td>${percent(item.jun.csat)}</td></tr>`).join("")}
+      </tbody>`;
+    }
+
+    function renderCases() {
+      const cases = filteredCases();
+      const headers = [["caseNumber","Case"],["subject","Subject"],["owner","Owner"],["country","Country"],["status","Status"],["opened","Opened"],["origin","Origin"],["l1","L1 Disposition"],["frt","FRT"]];
+      const query = cleanText(state.searches.global || state.searches.cases).toLowerCase();
+      $("#caseTable").innerHTML = `<thead><tr>${headers.map(([,label])=>`<th>${label}</th>`).join("")}</tr></thead><tbody>${cases.map(item=>`<tr>${headers.map(([key,label])=>`<td data-label="${label}">${highlight(item[key]||"—",query)}</td>`).join("")}</tr>`).join("")}</tbody>`;
+      $("#caseCount").textContent = `${cases.length} cases`;
+    }
+
+    function renderOperations() {
+      renderRegionCards();
+      renderAgents();
+      renderCases();
+      renderHourlyChart();
+      renderOpenCaseChart();
+    }
+
+    function renderAll() {
+      $("#overviewTitle").textContent = `${state.region} support health at a glance`;
+      renderKPIs();
+      renderCharts();
+      renderInsights();
+      renderPerformanceTable("monthly");
+      renderPerformanceTable("weekly");
+      renderOperations();
+      switchView(state.view,false);
+    }
+
+    function switchView(view, persist = true) {
+      state.view = view;
+      $$(".nav button").forEach(button=>button.classList.toggle("active",button.dataset.view===view));
+      $$(".view").forEach(section=>section.classList.toggle("active",section.id===`view-${view}`));
+      if (persist) savePreferences();
+      if (state.data) setTimeout(()=>Object.values(state.charts).forEach(chart=>chart.resize()),40);
+    }
+
+    function openMetricDrilldown(metric, periodIndex = null, model = state.models.monthly) {
+      const index = periodIndex == null ? model.periods.length - 1 : periodIndex;
+      const channels = service.channelSnapshot(model,state.region,index);
+      const aggregate = service.aggregate(model);
+      $("#modalTitle").textContent = metric;
+      $("#modalSubtitle").textContent = `${state.region} · ${model.periods[index]} · click a channel row for more context`;
+      $("#modalBody").innerHTML = `<div class="modal-metrics">
+        <div class="modal-metric"><span>Current</span><strong>${formatMetric(metric,aggregate.series[metric]?.[index])}</strong></div>
+        <div class="modal-metric"><span>Prior</span><strong>${formatMetric(metric,aggregate.series[metric]?.[Math.max(0,index-1)])}</strong></div>
+        <div class="modal-metric"><span>Region</span><strong>${escapeHtml(state.region)}</strong></div>
+        <div class="modal-metric"><span>Period</span><strong>${escapeHtml(model.periods[index])}</strong></div>
+      </div>
+      <div class="compact-table"><table><thead><tr><th>Channel</th><th>${escapeHtml(metric)}</th><th>Total Volume</th><th>Open / Pending</th><th>FCR %</th><th>CSAT %</th></tr></thead><tbody>
+        ${channels.map(item=>`<tr><td>${escapeHtml(item.channel)}</td><td>${formatMetric(metric,item[metric])}</td><td>${integer(item["Total Volume"])}</td><td>${integer(item["Open / Pending"])}</td><td>${percent(item["FCR %"])}</td><td>${percent(item["CSAT % (Satisfied)"])}</td></tr>`).join("")}
+      </tbody></table></div>`;
+      $("#modalBackdrop").classList.add("open");
+    }
+
+    function openChannelDrilldown(channel, focusMetric = "") {
+      const model = state.models.monthly;
+      const rows = model.rows.filter(row=>row.channel===channel);
+      $("#modalTitle").textContent = channel;
+      $("#modalSubtitle").textContent = `${state.region} · monthly channel detail${focusMetric?` · ${focusMetric}`:""}`;
+      $("#modalBody").innerHTML = `<div class="compact-table"><table><thead><tr><th>Metric</th>${model.periods.map(label=>`<th>${escapeHtml(label)}</th>`).join("")}<th>MoM Delta</th></tr></thead><tbody>
+        ${rows.map(row=>{const values=row.values.map(item=>item.regions[selectedRegionName()]);const delta=safeDelta(values.at(-1),values.at(-2));return `<tr><td>${escapeHtml(row.metric)}</td>${values.map(value=>`<td>${formatMetric(row.metric,value)}</td>`).join("")}<td class="delta ${delta>0?"up":delta<0?"down":""}">${Number.isFinite(delta)?`${delta>0?"+":""}${(delta*100).toFixed(1)}%`:"—"}</td></tr>`}).join("")}
+      </tbody></table></div>`;
+      $("#modalBackdrop").classList.add("open");
+    }
+
+    function tableExportRows(kind) {
+      const model = state.models[kind];
+      const selected = selectedRegionName();
+      const headers = ["Channel","Metric",...model.periods,kind==="monthly"?"MoM Delta":"WoW Delta"];
+      const rows = model.rows.map(row => {
+        const values = row.values.map(item=>item.regions[selected]);
+        return [row.channel,row.metric,...values.map(value=>formatMetric(row.metric,value)),Number.isFinite(safeDelta(values.at(-1),values.at(-2)))?`${(safeDelta(values.at(-1),values.at(-2))*100).toFixed(1)}%`:""];
+      });
+      return [headers,...rows];
+    }
+
+    function caseExportRows() {
+      const headers = ["Case Number","Subject","Owner","Lead ID","Country","Status","Opened","Solved","First Response","ART","L1","L2","L3","Call ID","CSAT","Origin","FRT"];
+      const keys = ["caseNumber","subject","owner","leadId","country","status","opened","solved","firstResponse","art","l1","l2","l3","callId","csat","origin","frt"];
+      return [headers,...filteredCases().map(item=>keys.map(key=>item[key]))];
+    }
+
+    function downloadBlob(content, filename, type) {
+      const url = URL.createObjectURL(new Blob([content],{type}));
+      const anchor = document.createElement("a"); anchor.href=url; anchor.download=filename; anchor.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
+
+    function exportCSV(rows, filename) {
+      const csv = rows.map(row=>row.map(value=>`"${String(value??"").replace(/"/g,'""')}"`).join(",")).join("\r\n");
+      downloadBlob("\ufeff"+csv,filename,"text/csv;charset=utf-8");
+    }
+
+    function exportExcel(rows, filename) {
+      const html = `<!doctype html><html><head><meta charset="utf-8"></head><body><table>${rows.map((row,index)=>`<tr>${row.map(value=>`<${index?"td":"th"}>${escapeHtml(value)}</${index?"td":"th"}>`).join("")}</tr>`).join("")}</table></body></html>`;
+      downloadBlob("\ufeff"+html,filename,"application/vnd.ms-excel");
+    }
+
+    async function captureDashboard(format) {
+      if (!window.html2canvas) { toast("Export library unavailable","Use the browser print dialog to save a PDF."); window.print(); return; }
+      $("#loadingOverlay").classList.add("show");
+      try {
+        const canvas = await html2canvas($("#dashboardRoot"),{scale:1.7,useCORS:true,backgroundColor:getComputedStyle(document.body).backgroundColor,windowWidth:Math.max(document.documentElement.scrollWidth,1400)});
+        if (format === "png") {
+          const anchor=document.createElement("a"); anchor.download=`support-dashboard-${new Date().toISOString().slice(0,10)}.png`; anchor.href=canvas.toDataURL("image/png"); anchor.click();
+        } else {
+          if (!window.jspdf?.jsPDF) { window.print(); return; }
+          const { jsPDF } = window.jspdf;
+          const pdf = new jsPDF({orientation:"portrait",unit:"pt",format:"a4"});
+          const pageWidth=pdf.internal.pageSize.getWidth(), pageHeight=pdf.internal.pageSize.getHeight();
+          const image=canvas.toDataURL("image/jpeg",.92), renderedHeight=canvas.height*pageWidth/canvas.width;
+          let offset=0;
+          while (offset < renderedHeight) {
+            if (offset) pdf.addPage();
+            pdf.addImage(image,"JPEG",0,-offset,pageWidth,renderedHeight);
+            offset += pageHeight;
+          }
+          pdf.save(`support-dashboard-${new Date().toISOString().slice(0,10)}.pdf`);
+        }
+      } catch (error) { toast("Export failed",error.message); }
+      finally { $("#loadingOverlay").classList.remove("show"); }
+    }
+
+    function toast(title, message) {
+      const element=document.createElement("div"); element.className="toast";
+      element.innerHTML=`<strong>${escapeHtml(title)}</strong><span>${escapeHtml(message)}</span>`;
+      $("#toastStack").appendChild(element); setTimeout(()=>element.remove(),5000);
+    }
+
+    function bindEvents() {
+      $$(".nav button").forEach(button=>button.addEventListener("click",()=>switchView(button.dataset.view)));
+      $("#regionSelect").addEventListener("change",event=>{state.region=event.target.value;savePreferences();renderAll();});
+      $("#refreshButton").addEventListener("click",()=>refreshData(true));
+      $("#themeButton").addEventListener("click",()=>{
+        document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";
+        savePreferences(); if(state.data) renderAll();
+      });
+      $("#fullscreenButton").addEventListener("click",()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen());
+      $("#downloadButton").addEventListener("click",()=>captureDashboard("png"));
+      $("#globalSearch").addEventListener("input",event=>{state.searches.global=event.target.value; if(state.data){renderPerformanceTable("monthly");renderPerformanceTable("weekly");renderAgents();renderCases();renderOpenCaseChart();}});
+      $("#monthlySearch").addEventListener("input",event=>{state.searches.monthly=event.target.value;renderPerformanceTable("monthly");});
+      $("#weeklySearch").addEventListener("input",event=>{state.searches.weekly=event.target.value;renderPerformanceTable("weekly");});
+      $("#caseSearch").addEventListener("input",event=>{state.searches.cases=event.target.value;renderCases();renderOpenCaseChart();});
+      $$("#trendToggle button").forEach(button=>button.addEventListener("click",()=>{
+        state.granularity=button.dataset.granularity;
+        $$("#trendToggle button").forEach(item=>item.classList.toggle("active",item===button));
+        savePreferences();renderCharts();renderInsights();
+      }));
+      $$("[data-drill]").forEach(button=>button.addEventListener("click",()=>{
+        const drill=button.dataset.drill;
+        if(drill==="channel-mix"||drill==="channel-comparison") openMetricDrilldown("Total Volume");
+        else openMetricDrilldown(drill);
+      }));
+      $$("[data-export]").forEach(button=>button.addEventListener("click",()=>{
+        const action=button.dataset.export;
+        if(action==="dashboard-pdf") return captureDashboard("pdf");
+        if(action==="monthly-csv") return exportCSV(tableExportRows("monthly"),"monthly-performance.csv");
+        if(action==="monthly-excel") return exportExcel(tableExportRows("monthly"),"monthly-performance.xls");
+        if(action==="weekly-csv") return exportCSV(tableExportRows("weekly"),"weekly-performance.csv");
+        if(action==="weekly-excel") return exportExcel(tableExportRows("weekly"),"weekly-performance.xls");
+        if(action==="cases-csv") return exportCSV(caseExportRows(),"open-cases.csv");
+        if(action==="cases-excel") return exportExcel(caseExportRows(),"open-cases.xls");
+      }));
+      $("#modalClose").addEventListener("click",()=>$("#modalBackdrop").classList.remove("open"));
+      $("#modalBackdrop").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.classList.remove("open");});
+      document.addEventListener("keydown",event=>{if(event.key==="Escape")$("#modalBackdrop").classList.remove("open");});
+      window.addEventListener("online",()=>refreshData(false));
+    }
+
+    loadPreferences();
+    bindEvents();
+    $$("#trendToggle button").forEach(button=>button.classList.toggle("active",button.dataset.granularity===state.granularity));
+    refreshData(false);
+    setInterval(()=>refreshData(false),CONFIG.AUTO_REFRESH_MINUTES*60*1000);
+  </script>
+</body>
+</html>
